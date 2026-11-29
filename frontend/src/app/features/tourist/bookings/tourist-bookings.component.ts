@@ -18,6 +18,14 @@ import { BookingSummaryDto } from '../../../core/models/booking.models';
         <a routerLink="/search" class="btn btn-primary">+ Rent Another Vehicle</a>
       </div>
 
+      <div class="tabs-bar">
+        <button type="button" class="tab-btn" [class.active]="activeTab() === 'ALL'" (click)="setTab('ALL')">All Bookings</button>
+        <button type="button" class="tab-btn" [class.active]="activeTab() === 'UPCOMING'" (click)="setTab('UPCOMING')">Upcoming</button>
+        <button type="button" class="tab-btn" [class.active]="activeTab() === 'ACTIVE'" (click)="setTab('ACTIVE')">Active Rentals</button>
+        <button type="button" class="tab-btn" [class.active]="activeTab() === 'COMPLETED'" (click)="setTab('COMPLETED')">Completed</button>
+        <button type="button" class="tab-btn" [class.active]="activeTab() === 'CANCELLED'" (click)="setTab('CANCELLED')">Cancelled</button>
+      </div>
+
       @if (loading()) {
         <div class="card pad">Loading reservations...</div>
       } @else if (error()) {
@@ -91,8 +99,12 @@ import { BookingSummaryDto } from '../../../core/models/booking.models';
   `,
   styles: [`
     .bookings-page { max-width: 950px; margin: 0 auto; }
-    .page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; gap: 1rem; flex-wrap: wrap; }
+    .page-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; gap: 1rem; flex-wrap: wrap; }
     .page-head h1 { font-size: 1.625rem; font-weight: 700; color: var(--ir-navy); margin: 0 0 0.25rem 0; }
+    .tabs-bar { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; overflow-x: auto; padding-bottom: 0.25rem; border-bottom: 1px solid var(--ir-border); }
+    .tab-btn { background: none; border: none; padding: 0.5rem 1rem; border-radius: var(--ir-radius-sm); font-size: 0.875rem; font-weight: 600; color: var(--ir-muted); cursor: pointer; transition: all var(--ir-transition); white-space: nowrap; }
+    .tab-btn:hover { color: var(--ir-navy); background: var(--ir-sea-mist); }
+    .tab-btn.active { color: var(--ir-teal); background: var(--ir-sea-mist); border-bottom: 2px solid var(--ir-teal); }
     .card { background: var(--ir-surface); border: 1px solid var(--ir-border); border-radius: var(--ir-radius-md); box-shadow: var(--ir-shadow-sm); }
     .pad { padding: 1.25rem 1.5rem; }
     .empty-state { text-align: center; padding: 3rem 1.5rem; }
@@ -136,13 +148,23 @@ export class TouristBookingsComponent implements OnInit {
   bookings = signal<BookingSummaryDto[]>([]);
   loading = signal<boolean>(true);
   error = signal<string | null>(null);
+  activeTab = signal<'ALL' | 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED'>('ALL');
 
   ngOnInit(): void {
     this.fetchBookings();
   }
 
+  setTab(tab: 'ALL' | 'UPCOMING' | 'ACTIVE' | 'COMPLETED' | 'CANCELLED'): void {
+    if (this.activeTab() !== tab) {
+      this.activeTab.set(tab);
+      this.loading.set(true);
+      this.error.set(null);
+      this.fetchBookings();
+    }
+  }
+
   fetchBookings(): void {
-    this.bookingService.listMyBookings(0, 20).subscribe({
+    this.bookingService.listMyBookings(0, 20, this.activeTab()).subscribe({
       next: (res) => {
         this.bookings.set(res.content);
         this.loading.set(false);

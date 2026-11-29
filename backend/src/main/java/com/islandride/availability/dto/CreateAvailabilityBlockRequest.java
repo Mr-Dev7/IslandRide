@@ -14,8 +14,8 @@ public record CreateAvailabilityBlockRequest(
         @NotNull(message = "End time is required")
         Instant endTime,
 
-        @Pattern(regexp = "^(MANUAL_BLOCK|MAINTENANCE|DAMAGE_REPAIR|OPERATIONAL_RESTRICTION)$",
-                message = "Block type must be MANUAL_BLOCK, MAINTENANCE, DAMAGE_REPAIR, or OPERATIONAL_RESTRICTION")
+        @Pattern(regexp = "^(MANUAL_BLOCK|OFFLINE_RENTAL|MAINTENANCE|DAMAGE_REPAIR|OPERATIONAL_RESTRICTION)$",
+                message = "Block type must be MANUAL_BLOCK, OFFLINE_RENTAL, MAINTENANCE, DAMAGE_REPAIR, or OPERATIONAL_RESTRICTION")
         String blockType,
 
         @NotBlank(message = "Reason is required")
@@ -28,6 +28,27 @@ public record CreateAvailabilityBlockRequest(
         @Size(max = 255, message = "Restriction details cannot exceed 255 characters")
         String restrictionDetails,
 
-        Boolean removable
-) {}
+        Boolean removable,
+
+        @Size(max = 120, message = "Customer name cannot exceed 120 characters")
+        String customerName,
+
+        @Size(max = 30, message = "Customer phone cannot exceed 30 characters")
+        String customerPhone,
+
+        @Size(max = 60, message = "Offline booking reference cannot exceed 60 characters")
+        String offlineBookingReference
+) {
+    public CreateAvailabilityBlockRequest(
+            Instant startTime,
+            Instant endTime,
+            String blockType,
+            String reason,
+            String notes,
+            String restrictionDetails,
+            Boolean removable
+    ) {
+        this(startTime, endTime, blockType, reason, notes, restrictionDetails, removable, null, null, null);
+    }
+}
 

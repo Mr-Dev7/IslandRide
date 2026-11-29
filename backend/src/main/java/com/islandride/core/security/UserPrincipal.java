@@ -138,7 +138,7 @@ public class UserPrincipal implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return status != UserStatus.DISABLED && status != UserStatus.SUSPENDED;
+        return status == UserStatus.ACTIVE;
     }
 }
 

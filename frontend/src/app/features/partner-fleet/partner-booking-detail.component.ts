@@ -3,7 +3,9 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PartnerBookingService } from '../../core/services/partner-booking.service';
+import { PartnerPortalService } from '../../core/services/partner-portal.service';
 import { BookingDetailDto } from '../../core/models/booking.models';
+import { BookingExtensionDto } from '../../core/models/partner.models';
 
 @Component({
   selector: 'app-partner-booking-detail',
@@ -132,6 +134,40 @@ import { BookingDetailDto } from '../../core/models/booking.models';
                     }
                   </tbody>
                 </table>
+              </div>
+            }
+
+            <!-- Duration Extension Requests -->
+            @if (extensions().length > 0) {
+              <div class="card pad mt-md">
+                <h3>Duration Extension Requests</h3>
+                @for (ext of extensions(); track ext.publicId) {
+                  <div class="insp-box mt-sm">
+                    <div class="insp-header">
+                      <div>
+                        <strong>Extension to {{ ext.requestedEndTime | date:'medium' }}</strong>
+                        <span class="small muted"> (+{{ ext.additionalHours }} hrs, ₹{{ ext.additionalPrice | number:'1.2-2' }})</span>
+                      </div>
+                      <span class="badge" [ngClass]="badgeClass(ext.status)">{{ ext.status }}</span>
+                    </div>
+                    @if (ext.notes) {
+                      <div class="small mt-xs"><em>"{{ ext.notes }}"</em></div>
+                    }
+                    @if (ext.rejectionReason) {
+                      <div class="small text-danger mt-xs">Rejection reason: {{ ext.rejectionReason }}</div>
+                    }
+                    @if (ext.status === 'PENDING') {
+                      <div class="mt-sm action-group">
+                        <button type="button" class="btn btn-success btn-sm" (click)="approveExt(ext.publicId)" [disabled]="actionLoading()">
+                          Approve Extension
+                        </button>
+                        <button type="button" class="btn btn-danger btn-sm" (click)="rejectExt(ext.publicId)" [disabled]="actionLoading()">
+                          Reject Extension
+                        </button>
+                      </div>
+                    }
+                  </div>
+                }
               </div>
             }
           </div>
@@ -437,9 +473,11 @@ import { BookingDetailDto } from '../../core/models/booking.models';
 export class PartnerBookingDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly partnerBookingService = inject(PartnerBookingService);
+  private readonly portalService = inject(PartnerPortalService);
 
   bookingPublicId = '';
   booking = signal<BookingDetailDto | null>(null);
+  extensions = signal<BookingExtensionDto[]>([]);
   loading = signal<boolean>(true);
   error = signal<string | null>(null);
   actionLoading = signal<boolean>(false);
@@ -491,6 +529,42 @@ export class PartnerBookingDetailComponent implements OnInit {
       error: (err) => {
         this.error.set(err?.error?.detail || err?.message || 'Failed to load fleet booking.');
         this.loading.set(false);
+      },
+    });
+
+    this.portalService.listExtensionsForBooking(this.bookingPublicId).subscribe({
+      next: (exts) => this.extensions.set(exts),
+      error: () => {},
+    });
+  }
+
+  approveExt(publicId: string): void {
+    if (!confirm('Approve this extension? Vehicle calendar and price will be updated.')) return;
+    this.actionLoading.set(true);
+    this.portalService.approveExtension(publicId).subscribe({
+      next: () => {
+        this.actionLoading.set(false);
+        this.fetchBooking();
+      },
+      error: (err) => {
+        this.actionLoading.set(false);
+        alert(err?.error?.detail || 'Failed to approve extension.');
+      },
+    });
+  }
+
+  rejectExt(publicId: string): void {
+    const reason = prompt('Please enter the reason for rejecting this duration extension:');
+    if (!reason || !reason.trim()) return;
+    this.actionLoading.set(true);
+    this.portalService.rejectExtension(publicId, reason.trim()).subscribe({
+      next: () => {
+        this.actionLoading.set(false);
+        this.fetchBooking();
+      },
+      error: (err) => {
+        this.actionLoading.set(false);
+        alert(err?.error?.detail || 'Failed to reject extension.');
       },
     });
   }

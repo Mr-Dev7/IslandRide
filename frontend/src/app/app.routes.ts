@@ -17,7 +17,57 @@ export const routes: Routes = [
         loadComponent: () => import('./features/home/home.component').then((m) => m.HomeComponent),
       },
       {
+        path: 'shops',
+        loadComponent: () =>
+          import('./features/shops/shop-directory.component').then((m) => m.ShopDirectoryComponent),
+      },
+      {
+        path: 'shops/:shopPublicId',
+        loadComponent: () =>
+          import('./features/shops/shop-profile.component').then((m) => m.ShopProfileComponent),
+      },
+      {
+        path: 'become-a-partner',
+        loadComponent: () =>
+          import('./features/partner/become-partner.component').then((m) => m.BecomePartnerComponent),
+      },
+      {
+        path: 'cabs',
+        loadComponent: () =>
+          import('./features/cabs/cab-catalog.component').then((m) => m.CabCatalogComponent),
+      },
+      {
+        path: 'buses',
+        redirectTo: 'cabs',
+        pathMatch: 'full',
+      },
+      {
+        path: 'guides',
+        loadComponent: () =>
+          import('./features/services/service-landing.component').then((m) => m.ServiceLandingComponent),
+      },
+      {
+        path: 'events',
+        loadComponent: () =>
+          import('./features/services/service-landing.component').then((m) => m.ServiceLandingComponent),
+      },
+      {
+        path: 'rentals/search',
+        loadComponent: () =>
+          import('./features/catalog/rental-search.component').then((m) => m.RentalSearchComponent),
+      },
+      {
+        path: 'rentals',
+        redirectTo: 'rentals/search',
+        pathMatch: 'full',
+      },
+      {
         path: 'search',
+        loadComponent: () =>
+          import('./features/catalog/rental-search.component').then((m) => m.RentalSearchComponent),
+      },
+      {
+        path: 'vehicles',
         loadComponent: () =>
           import('./features/catalog/vehicle-catalog.component').then((m) => m.VehicleCatalogComponent),
       },
@@ -60,7 +110,21 @@ export const routes: Routes = [
             (m) => m.PartnerRegisterComponent
           ),
       },
+      {
+        path: 'partner/application-status',
+        loadComponent: () =>
+          import('./features/partner/partner-application-status.component').then(
+            (m) => m.PartnerApplicationStatusComponent
+          ),
+      },
     ],
+  },
+
+  // Dedicated Admin Console Entry Point (https://admin.islandride.in)
+  {
+    path: 'admin/login',
+    loadComponent: () =>
+      import('./features/admin-management/admin-login.component').then((m) => m.AdminLoginComponent),
   },
 
   // Tourist Dashboard Layout (Protected)
@@ -94,6 +158,13 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/tourist/checkout/tourist-checkout.component').then(
             (m) => m.TouristCheckoutComponent
+          ),
+      },
+      {
+        path: 'notifications',
+        loadComponent: () =>
+          import('./features/tourist/notifications/tourist-notifications.component').then(
+            (m) => m.TouristNotificationsComponent
           ),
       },
     ],
@@ -175,6 +246,36 @@ export const routes: Routes = [
             (m) => m.PartnerFinancialsComponent
           ),
       },
+      {
+        path: 'profile',
+        loadComponent: () =>
+          import('./features/partner/profile/partner-profile.component').then(
+            (m) => m.PartnerProfileComponent
+          ),
+      },
+      {
+        path: 'extensions',
+        loadComponent: () =>
+          import('./features/partner-fleet/partner-extensions.component').then(
+            (m) => m.PartnerExtensionsComponent
+          ),
+      },
+      {
+        path: 'cabs',
+        canActivate: [roleGuard],
+        data: { roles: ['ROLE_PARTNER_OWNER', 'ROLE_PARTNER_MANAGER', 'ROLE_PARTNER_STAFF'] },
+        loadComponent: () =>
+          import('./features/partner-fleet/partner-cab-fleet.component').then(
+            (m) => m.PartnerCabFleetComponent
+          ),
+      },
+      {
+        path: 'notifications',
+        loadComponent: () =>
+          import('./features/partner/notifications/partner-notifications.component').then(
+            (m) => m.PartnerNotificationsComponent
+          ),
+      },
     ],
   },
 
@@ -237,6 +338,87 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/admin-fleet/admin-finance.component').then(
             (m) => m.AdminFinanceComponent
+          ),
+      },
+      {
+        path: 'customers',
+        canActivate: [roleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN', 'ROLE_OPERATIONS_ADMIN', 'ROLE_SUPPORT_AGENT'] },
+        loadComponent: () =>
+          import('./features/admin-management/admin-customers.component').then(
+            (m) => m.AdminCustomersComponent
+          ),
+      },
+      {
+        path: 'partners',
+        canActivate: [roleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN', 'ROLE_OPERATIONS_ADMIN'] },
+        loadComponent: () =>
+          import('./features/admin-management/admin-partners.component').then(
+            (m) => m.AdminPartnersComponent
+          ),
+      },
+      {
+        path: 'commissions',
+        canActivate: [roleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN', 'ROLE_FINANCE_ADMIN'] },
+        loadComponent: () =>
+          import('./features/admin-management/admin-commissions.component').then(
+            (m) => m.AdminCommissionsComponent
+          ),
+      },
+      {
+        path: 'support',
+        canActivate: [roleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN', 'ROLE_OPERATIONS_ADMIN', 'ROLE_SUPPORT_AGENT'] },
+        loadComponent: () =>
+          import('./features/admin-management/admin-support.component').then(
+            (m) => m.AdminSupportComponent
+          ),
+      },
+      {
+        path: 'settings',
+        canActivate: [roleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN', 'ROLE_OPERATIONS_ADMIN'] },
+        loadComponent: () =>
+          import('./features/admin-management/admin-settings.component').then(
+            (m) => m.AdminSettingsComponent
+          ),
+      },
+      {
+        path: 'audit-logs',
+        canActivate: [roleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN', 'ROLE_OPERATIONS_ADMIN', 'ROLE_FINANCE_ADMIN'] },
+        loadComponent: () =>
+          import('./features/admin-management/admin-audit.component').then(
+            (m) => m.AdminAuditComponent
+          ),
+      },
+      {
+        path: 'subadmins',
+        canActivate: [roleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN'] },
+        loadComponent: () =>
+          import('./features/admin-management/admin-subadmins.component').then(
+            (m) => m.AdminSubadminsComponent
+          ),
+      },
+      {
+        path: 'verification',
+        canActivate: [roleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN', 'ROLE_OPERATIONS_ADMIN'] },
+        loadComponent: () =>
+          import('./features/admin-management/admin-verification.component').then(
+            (m) => m.AdminVerificationComponent
+          ),
+      },
+      {
+        path: 'registration-forms',
+        canActivate: [roleGuard],
+        data: { roles: ['ROLE_SUPER_ADMIN', 'ROLE_OPERATIONS_ADMIN'] },
+        loadComponent: () =>
+          import('./features/admin-management/admin-form-builder.component').then(
+            (m) => m.AdminFormBuilderComponent
           ),
       },
     ],

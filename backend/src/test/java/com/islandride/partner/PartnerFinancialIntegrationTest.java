@@ -139,6 +139,14 @@ class PartnerFinancialIntegrationTest {
                         .setParameter("bid", bizId).executeUpdate();
                 entityManager.createQuery("DELETE FROM Commission c WHERE c.business.id = :bid")
                         .setParameter("bid", bizId).executeUpdate();
+                entityManager.createNativeQuery("UPDATE partner_ledger_entries SET reversal_of_id = NULL WHERE business_id = :bid")
+                        .setParameter("bid", bizId).executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM partner_ledger_entries WHERE business_id = :bid")
+                        .setParameter("bid", bizId).executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM payout_requests WHERE business_id = :bid")
+                        .setParameter("bid", bizId).executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM partner_bank_accounts WHERE business_id = :bid")
+                        .setParameter("bid", bizId).executeUpdate();
                 entityManager.createQuery("DELETE FROM Booking b WHERE b.business.id = :bid")
                         .setParameter("bid", bizId).executeUpdate();
                 entityManager.createQuery("DELETE FROM Vehicle v WHERE v.business.id = :bid")

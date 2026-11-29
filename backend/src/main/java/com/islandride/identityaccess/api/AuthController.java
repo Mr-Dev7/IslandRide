@@ -1,5 +1,7 @@
 package com.islandride.identityaccess.api;
 
+import com.islandride.core.security.ClientIpResolver;
+import com.islandride.core.security.RateLimitService;
 import com.islandride.core.security.UserPrincipal;
 import com.islandride.identityaccess.dto.*;
 import com.islandride.identityaccess.service.AuthService;
@@ -20,6 +22,7 @@ import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Map;
 
 @RestController
@@ -28,6 +31,8 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final ClientIpResolver clientIpResolver;
+    private final RateLimitService rateLimitService;
 
     @Value("${islandride.security.cookie.name:refresh_token}")
     private String cookieName;
@@ -41,13 +46,20 @@ public class AuthController {
     @Value("${islandride.security.cookie.path:/}")
     private String cookiePath;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService,
+                          ClientIpResolver clientIpResolver,
+                          RateLimitService rateLimitService) {
         this.authService = authService;
+        this.clientIpResolver = clientIpResolver;
+        this.rateLimitService = rateLimitService;
     }
 
     @PostMapping("/register")
     @Operation(summary = "Tourist self-registration")
-    public ResponseEntity<UserDto> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<UserDto> register(@Valid @RequestBody RegisterRequest request,
+                                            HttpServletRequest httpRequest) {
+        String clientIp = clientIpResolver.resolveClientIp(httpRequest);
+        rateLimitService.checkLimit("auth:register:ip:" + clientIp, 30, Duration.ofMinutes(15));
         UserDto registered = authService.registerTourist(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(registered);
     }
@@ -55,8 +67,52 @@ public class AuthController {
     @PostMapping("/login")
     @Operation(summary = "Authenticate user with email and password, issuing access JWT and HttpOnly refresh cookie")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request,
+                                              HttpServletRequest httpRequest,
                                               HttpServletResponse response) {
-        AuthService.AuthResult result = authService.login(request);
+        String clientIp = clientIpResolver.resolveClientIp(httpRequest);
+        AuthService.AuthResult result = authService.login(request, clientIp);
+        setRefreshCookie(response, result.rawRefreshToken());
+        return ResponseEntity.ok(result.response());
+    }
+
+    @PostMapping("/google")
+    @Operation(summary = "Authenticate user via Google ID Token with account type selection ('TOURIST' or 'PARTNER')")
+    public ResponseEntity<AuthResponse> googleLogin(@Valid @RequestBody com.islandride.identityaccess.dto.GoogleAuthRequest request,
+                                                    HttpServletRequest httpRequest,
+                                                    HttpServletResponse response) {
+        String clientIp = clientIpResolver.resolveClientIp(httpRequest);
+        AuthService.AuthResult result = authService.authenticateGoogle(request, clientIp);
+        setRefreshCookie(response, result.rawRefreshToken());
+        return ResponseEntity.ok(result.response());
+    }
+
+    @PostMapping("/otp/send")
+    @Operation(summary = "Send 6-digit OTP to mobile phone with 60s cooldown and rate limiting")
+    public ResponseEntity<SendOtpResponse> sendOtp(@Valid @RequestBody SendOtpRequest request,
+                                                  HttpServletRequest httpRequest) {
+        String clientIp = clientIpResolver.resolveClientIp(httpRequest);
+        SendOtpResponse response = authService.sendMobileOtp(request, clientIp);
+        return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/otp/verify")
+    @Operation(summary = "Verify 6-digit mobile OTP and log in / register customer")
+    public ResponseEntity<AuthResponse> verifyOtp(@Valid @RequestBody VerifyOtpRequest request,
+                                                  HttpServletRequest httpRequest,
+                                                  HttpServletResponse response) {
+        String clientIp = clientIpResolver.resolveClientIp(httpRequest);
+        AuthService.AuthResult result = authService.verifyMobileOtp(request, clientIp);
+        setRefreshCookie(response, result.rawRefreshToken());
+        return ResponseEntity.ok(result.response());
+    }
+
+    @PostMapping("/admin/login")
+    @Operation(summary = "Dedicated Administrator authentication endpoint for admin.islandride.in entry point")
+    public ResponseEntity<AuthResponse> adminLogin(@Valid @RequestBody com.islandride.identityaccess.dto.AdminLoginRequest request,
+                                                   HttpServletRequest httpRequest,
+                                                   HttpServletResponse response) {
+        String clientIp = clientIpResolver.resolveClientIp(httpRequest);
+        AuthService.AuthResult result = authService.adminLogin(request, clientIp);
         setRefreshCookie(response, result.rawRefreshToken());
         return ResponseEntity.ok(result.response());
     }
@@ -98,16 +154,54 @@ public class AuthController {
 
     @PostMapping("/forgot-password")
     @Operation(summary = "Initiate password reset flow for registered email")
-    public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+    public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request,
+                                                              HttpServletRequest httpRequest) {
+        String clientIp = clientIpResolver.resolveClientIp(httpRequest);
+        rateLimitService.checkLimit("auth:forgot-password:ip:" + clientIp, 10, Duration.ofMinutes(15));
+        String rawEmail = (request != null && request.email() != null) ? request.email().trim().toLowerCase(Locale.ROOT) : "";
+        String accountKey = "auth:forgot-password:account:" + RateLimitService.sha256Hex(rawEmail);
+        rateLimitService.checkLimit(accountKey, 5, Duration.ofMinutes(15));
+
         authService.forgotPassword(request);
         return ResponseEntity.ok(Map.of("message", "If an account exists with this email, a password reset link has been dispatched"));
     }
 
     @PostMapping("/reset-password")
     @Operation(summary = "Reset password using valid reset token")
-    public ResponseEntity<Map<String, String>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+    public ResponseEntity<Map<String, String>> resetPassword(@Valid @RequestBody ResetPasswordRequest request,
+                                                            HttpServletRequest httpRequest) {
+        String clientIp = clientIpResolver.resolveClientIp(httpRequest);
+        rateLimitService.checkLimit("auth:reset-password:ip:" + clientIp, 10, Duration.ofMinutes(15));
+        String rawToken = (request != null && request.token() != null) ? request.token().trim() : "";
+        String tokenKey = "auth:reset-password:token:" + RateLimitService.sha256Hex(rawToken);
+        rateLimitService.checkLimit(tokenKey, 5, Duration.ofMinutes(15));
+
         authService.resetPassword(request);
         return ResponseEntity.ok(Map.of("message", "Password has been successfully updated"));
+    }
+
+    @PostMapping("/verify-email")
+    @Operation(summary = "Verify account email address using verification token")
+    public ResponseEntity<Map<String, String>> verifyEmail(@Valid @RequestBody VerifyEmailRequest request,
+                                                           HttpServletRequest httpRequest) {
+        String clientIp = clientIpResolver.resolveClientIp(httpRequest);
+        rateLimitService.checkLimit("auth:verify-email:ip:" + clientIp, 15, Duration.ofMinutes(15));
+        authService.verifyEmail(request);
+        return ResponseEntity.ok(Map.of("message", "Email has been successfully verified"));
+    }
+
+    @PostMapping("/resend-verification")
+    @Operation(summary = "Resend email verification token")
+    public ResponseEntity<Map<String, String>> resendVerification(@Valid @RequestBody ResendVerificationRequest request,
+                                                                 HttpServletRequest httpRequest) {
+        String clientIp = clientIpResolver.resolveClientIp(httpRequest);
+        rateLimitService.checkLimit("auth:resend-verification:ip:" + clientIp, 10, Duration.ofMinutes(15));
+        String rawEmail = (request != null && request.email() != null) ? request.email().trim().toLowerCase(Locale.ROOT) : "";
+        String accountKey = "auth:resend-verification:account:" + RateLimitService.sha256Hex(rawEmail);
+        rateLimitService.checkLimit(accountKey, 3, Duration.ofMinutes(15));
+
+        authService.resendVerificationEmail(request);
+        return ResponseEntity.ok(Map.of("message", "If an unverified account exists with this email, a verification link has been sent."));
     }
 
     @PostMapping("/change-password")

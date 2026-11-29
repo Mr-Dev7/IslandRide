@@ -52,6 +52,7 @@ public class RefundOrchestrationService {
     private final TenantSecurityService tenantSecurityService;
     private final NotificationDispatchService notificationDispatchService;
     private final AuditLogService auditLogService;
+    private final com.islandride.commission.service.PartnerLedgerService partnerLedgerService;
 
     public RefundOrchestrationService(RefundRepository refundRepository,
                                       PaymentRepository paymentRepository,
@@ -63,7 +64,8 @@ public class RefundOrchestrationService {
                                       BookingPolicyService bookingPolicyService,
                                       TenantSecurityService tenantSecurityService,
                                       NotificationDispatchService notificationDispatchService,
-                                      AuditLogService auditLogService) {
+                                      AuditLogService auditLogService,
+                                      com.islandride.commission.service.PartnerLedgerService partnerLedgerService) {
         this.refundRepository = refundRepository;
         this.paymentRepository = paymentRepository;
         this.bookingRepository = bookingRepository;
@@ -75,6 +77,7 @@ public class RefundOrchestrationService {
         this.tenantSecurityService = tenantSecurityService;
         this.notificationDispatchService = notificationDispatchService;
         this.auditLogService = auditLogService;
+        this.partnerLedgerService = partnerLedgerService;
     }
 
     @Transactional
@@ -318,6 +321,10 @@ public class RefundOrchestrationService {
             refundStateMachine.transition(refund, RefundStatus.SUCCESS, null, now);
             refundStateMachine.transition(refund, RefundStatus.RECONCILED, null, now);
             refundRepository.save(refund);
+
+            if (partnerLedgerService != null && booking.getBusiness() != null && !payment.isDeposit()) {
+                partnerLedgerService.recordRefundAdjustment(booking, refund.getAmount(), refund.getPublicId(), refund.getReason(), "SYSTEM");
+            }
 
             if (booking.getUser() != null) {
                 notificationDispatchService.sendInAppNotification(

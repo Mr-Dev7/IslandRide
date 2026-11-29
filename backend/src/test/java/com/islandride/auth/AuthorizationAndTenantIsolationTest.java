@@ -108,7 +108,7 @@ class AuthorizationAndTenantIsolationTest {
                 "Password123!",
                 "Ramesh",
                 "Patel",
-                "+9198" + uniqueSuffix.replaceAll("[^0-9]", "0") + "1234",
+                randomPhoneNumber(),
                 "Andaman Island Rentals Private Limited",
                 "Island Wheels",
                 null,
@@ -196,7 +196,7 @@ class AuthorizationAndTenantIsolationTest {
                 "Password123!",
                 "PartnerA",
                 "Owner",
-                "+9198" + suffixA.replaceAll("[^0-9]", "1") + "1111",
+                randomPhoneNumber(),
                 "Legal Firm A",
                 "Rentals A",
                 null,
@@ -216,7 +216,7 @@ class AuthorizationAndTenantIsolationTest {
                 "Password123!",
                 "PartnerB",
                 "Owner",
-                "+9198" + suffixB.replaceAll("[^0-9]", "2") + "2222",
+                randomPhoneNumber(),
                 "Legal Firm B",
                 "Rentals B",
                 null,
@@ -271,6 +271,11 @@ class AuthorizationAndTenantIsolationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"status\":\"APPROVED\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    private String randomPhoneNumber() {
+        long num = Math.abs(UUID.randomUUID().getMostSignificantBits()) % 100000000L;
+        return String.format("+9198%08d", num);
     }
 
     private User createTestUser(String email, RoleType roleType) {

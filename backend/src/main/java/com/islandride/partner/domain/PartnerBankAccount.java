@@ -9,6 +9,9 @@ import java.time.Instant;
 @Table(name = "partner_bank_accounts")
 public class PartnerBankAccount extends BaseEntity {
 
+    @Column(name = "public_id", length = 36, unique = true)
+    private String publicId = "bnk_" + java.util.UUID.randomUUID().toString().replace("-", "");
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "business_id", nullable = false)
     private Business business;
@@ -102,6 +105,14 @@ public class PartnerBankAccount extends BaseEntity {
 
     public void setVerified(boolean verified) {
         this.verified = verified;
+    }
+
+    public String getPublicId() {
+        return publicId;
+    }
+
+    public void setPublicId(String publicId) {
+        this.publicId = publicId;
     }
 
     public Instant getCreatedAt() {

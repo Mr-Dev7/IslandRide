@@ -27,6 +27,11 @@ public class NotificationDispatchService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void sendInAppNotification(Long userId, String title, String body, String targetUrl) {
+        sendInAppNotification(userId, title, body, null, null, targetUrl);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void sendInAppNotification(Long userId, String title, String body, String category, String referenceId, String targetUrl) {
         if (userId == null) {
             log.debug("Skipping notification dispatch because userId is null.");
             return;
@@ -41,8 +46,10 @@ public class NotificationDispatchService {
         notification.setTitle(title != null ? title.trim() : "IslandRide Update");
         notification.setBody(body != null ? body.trim() : "");
         notification.setChannel(NotificationChannel.IN_APP);
+        notification.setCategory(category != null ? category.trim() : null);
+        notification.setReferenceId(referenceId != null ? referenceId.trim() : null);
         notification.setTargetUrl(targetUrl);
         notificationRepository.save(notification);
-        log.info("Dispatched in-app notification [{}] to user {}", title, userId);
+        log.info("Dispatched in-app notification [{}] category [{}] to user {}", title, category, userId);
     }
 }

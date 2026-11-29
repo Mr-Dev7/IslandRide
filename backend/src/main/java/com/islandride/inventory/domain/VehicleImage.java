@@ -1,6 +1,7 @@
 package com.islandride.inventory.domain;
 
 import com.islandride.core.domain.BaseEntity;
+import com.islandride.core.storage.ScanStatus;
 import jakarta.persistence.*;
 
 import java.time.Instant;
@@ -31,6 +32,19 @@ public class VehicleImage extends BaseEntity {
 
     @Column(name = "file_size_bytes")
     private Long fileSizeBytes;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "scan_status", nullable = false, length = 30)
+    private ScanStatus scanStatus = ScanStatus.CLEAN;
+
+    @Column(name = "scanned_at")
+    private Instant scannedAt;
+
+    @Column(name = "scan_result")
+    private String scanResult;
+
+    @Column(name = "quarantine_key")
+    private String quarantineKey;
 
     @Column(name = "is_primary", nullable = false)
     private boolean primary = false;
@@ -130,6 +144,38 @@ public class VehicleImage extends BaseEntity {
 
     public void setCreatedAt(Instant createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public ScanStatus getScanStatus() {
+        return scanStatus;
+    }
+
+    public void setScanStatus(ScanStatus scanStatus) {
+        this.scanStatus = scanStatus;
+    }
+
+    public Instant getScannedAt() {
+        return scannedAt;
+    }
+
+    public void setScannedAt(Instant scannedAt) {
+        this.scannedAt = scannedAt;
+    }
+
+    public String getScanResult() {
+        return scanResult;
+    }
+
+    public void setScanResult(String scanResult) {
+        this.scanResult = scanResult;
+    }
+
+    public String getQuarantineKey() {
+        return quarantineKey;
+    }
+
+    public void setQuarantineKey(String quarantineKey) {
+        this.quarantineKey = quarantineKey;
     }
 }
 

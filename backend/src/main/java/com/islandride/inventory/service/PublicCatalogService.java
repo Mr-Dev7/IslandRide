@@ -82,6 +82,36 @@ public class PublicCatalogService {
             int page,
             int size
     ) {
+        return searchVehicles(
+                islandId, islandCode, pickupLocationPublicId, categoryId, categoryCode,
+                vehicleType, brand, search, fuelType, transmissionType, minSeats,
+                minPrice, maxPrice, bookingMode, startTime, endTime, sortBy, null, page, size
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<PublicVehicleSummaryDto> searchVehicles(
+            Long islandId,
+            String islandCode,
+            String pickupLocationPublicId,
+            Long categoryId,
+            String categoryCode,
+            VehicleType vehicleType,
+            String brand,
+            String search,
+            FuelType fuelType,
+            TransmissionType transmissionType,
+            Integer minSeats,
+            BigDecimal minPrice,
+            BigDecimal maxPrice,
+            BookingMode bookingMode,
+            Instant startTime,
+            Instant endTime,
+            String sortBy,
+            String businessPublicId,
+            int page,
+            int size
+    ) {
         if ((startTime != null && endTime == null) || (startTime == null && endTime != null)) {
             throw new BusinessRuleException("Both startTime and endTime are required when filtering by availability dates.");
         }
@@ -116,6 +146,9 @@ public class PublicCatalogService {
             predicates.add(cb.isTrue(root.get("island").get("active")));
             predicates.add(cb.isTrue(root.get("category").get("active")));
 
+            if (businessPublicId != null && !businessPublicId.isBlank()) {
+                predicates.add(cb.equal(root.get("business").get("publicId"), businessPublicId.trim()));
+            }
             if (islandId != null) {
                 predicates.add(cb.equal(root.get("island").get("id"), islandId));
             }

@@ -2,6 +2,7 @@ package com.islandride.inventory.api;
 
 import com.islandride.availability.dto.AvailabilityBlockDto;
 import com.islandride.availability.dto.CreateAvailabilityBlockRequest;
+import com.islandride.availability.dto.PartnerScheduleDtos;
 import com.islandride.availability.dto.VehicleAvailabilityCalendarDto;
 import com.islandride.availability.service.AvailabilityService;
 import com.islandride.core.dto.PageResponse;
@@ -174,6 +175,15 @@ public class PartnerVehicleController {
     @PreAuthorize("hasAnyRole('PARTNER_OWNER', 'PARTNER_MANAGER', 'PARTNER_STAFF')")
     public List<AvailabilityBlockDto> listUpcomingBlocks(@RequestParam(required = false) String businessPublicId) {
         return availabilityService.listPartnerUpcomingBlocks(businessPublicId);
+    }
+
+    @GetMapping("/availability/schedule")
+    @PreAuthorize("hasAnyRole('PARTNER_OWNER', 'PARTNER_MANAGER', 'PARTNER_STAFF')")
+    public PartnerScheduleDtos.PartnerFleetScheduleDto getFleetSchedule(
+            @RequestParam(required = false) String businessPublicId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant to) {
+        return availabilityService.getPartnerFleetSchedule(businessPublicId, from, to);
     }
 
     // ---- Vehicle Images ----

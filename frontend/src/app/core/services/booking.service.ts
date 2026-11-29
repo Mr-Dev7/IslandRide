@@ -5,9 +5,11 @@ import {
   AcquireHoldRequest,
   BookingCreationResult,
   BookingDetailDto,
+  BookingExtensionDto,
   BookingPage,
   CancellationPreviewResponse,
   CreateBookingRequest,
+  ExtensionPreviewDto,
   GatewayCheckoutOrderResponse,
   HoldResultDto,
   InventoryHoldResponse,
@@ -15,6 +17,7 @@ import {
   PaymentMode,
   PaymentVerificationResponse,
   PricePreviewResponse,
+  TouristNotificationDto,
 } from '../models/booking.models';
 
 @Injectable({
@@ -70,8 +73,11 @@ export class BookingService {
     return this.http.post<BookingCreationResult>('/api/v1/tourist/bookings', request, { headers });
   }
 
-  listMyBookings(page = 0, size = 10): Observable<BookingPage> {
-    const params = new HttpParams().set('page', String(page)).set('size', String(size));
+  listMyBookings(page = 0, size = 10, statusGroup?: string): Observable<BookingPage> {
+    let params = new HttpParams().set('page', String(page)).set('size', String(size));
+    if (statusGroup && statusGroup !== 'ALL') {
+      params = params.set('statusGroup', statusGroup);
+    }
     return this.http.get<BookingPage>('/api/v1/tourist/bookings', { params });
   }
 
@@ -155,5 +161,45 @@ export class BookingService {
     return this.http.post<BookingDetailDto>(`/api/v1/tourist/bookings/${bookingPublicId}/cancel`, {
       reason: reason || 'Cancelled by tourist',
     });
+  }
+
+  // ---- Rental Extensions ----
+
+  previewExtension(bookingPublicId: string, requestedEndTime: string): Observable<ExtensionPreviewDto> {
+    const params = new HttpParams().set('requestedEndTime', requestedEndTime);
+    return this.http.get<ExtensionPreviewDto>(`/api/v1/tourist/bookings/${bookingPublicId}/extension-preview`, { params });
+  }
+
+  requestExtension(
+    bookingPublicId: string,
+    requestedEndTime: string,
+    notes?: string
+  ): Observable<BookingExtensionDto> {
+    return this.http.post<BookingExtensionDto>(`/api/v1/tourist/bookings/${bookingPublicId}/extend`, {
+      requestedEndTime,
+      notes: notes || null,
+    });
+  }
+
+  listExtensions(bookingPublicId: string): Observable<BookingExtensionDto[]> {
+    return this.http.get<BookingExtensionDto[]>(`/api/v1/tourist/bookings/${bookingPublicId}/extensions`);
+  }
+
+  // ---- Tourist In-App Notifications ----
+
+  getMyNotifications(): Observable<TouristNotificationDto[]> {
+    return this.http.get<TouristNotificationDto[]>('/api/v1/tourist/notifications');
+  }
+
+  getUnreadNotificationCount(): Observable<{ unreadCount: number }> {
+    return this.http.get<{ unreadCount: number }>('/api/v1/tourist/notifications/unread-count');
+  }
+
+  markNotificationAsRead(notificationPublicId: string): Observable<TouristNotificationDto> {
+    return this.http.patch<TouristNotificationDto>(`/api/v1/tourist/notifications/${notificationPublicId}/read`, {});
+  }
+
+  markAllNotificationsAsRead(): Observable<{ markedReadCount: number }> {
+    return this.http.post<{ markedReadCount: number }>('/api/v1/tourist/notifications/read-all', {});
   }
 }

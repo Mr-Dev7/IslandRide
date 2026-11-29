@@ -54,7 +54,10 @@ mysql-data/
 redis-data/
 
 # Local Media Storage
-storage/
-backend/storage/
+/storage/
+/backend/storage/
 
+# Database Backups & Dumps
+backups/
+*.sql.gz
 

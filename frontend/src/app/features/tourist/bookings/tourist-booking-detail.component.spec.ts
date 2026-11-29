@@ -177,7 +177,11 @@ describe('TouristBookingDetailComponent — Razorpay Payment Integration', () =>
       'modifyBooking',
       'previewCancellation',
       'cancelBooking',
+      'listExtensions',
+      'previewExtension',
+      'requestExtension',
     ]);
+    bookingServiceSpy.listExtensions.and.returnValue(of([]));
 
     razorpayLoaderSpy = jasmine.createSpyObj<RazorpayLoaderService>('RazorpayLoaderService', ['load']);
 

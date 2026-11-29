@@ -47,6 +47,7 @@ public class PublicVehicleCatalogController {
             @RequestParam(required = false) BookingMode bookingMode,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant startTime,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant endTime,
+            @RequestParam(required = false) String businessPublicId,
             @RequestParam(required = false, defaultValue = "newest") String sortBy,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "12") int size
@@ -54,7 +55,7 @@ public class PublicVehicleCatalogController {
         return catalogService.searchVehicles(
                 islandId, islandCode, pickupLocationPublicId, categoryId, categoryCode,
                 vehicleType, brand, q, fuelType, transmissionType, minSeats,
-                minPrice, maxPrice, bookingMode, startTime, endTime, sortBy, page, size
+                minPrice, maxPrice, bookingMode, startTime, endTime, sortBy, businessPublicId, page, size
         );
     }
 

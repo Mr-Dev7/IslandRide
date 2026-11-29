@@ -7,7 +7,9 @@ import { AuthService } from '../../../core/services/auth.service';
 import { RazorpayLoaderService } from '../../../core/services/razorpay-loader.service';
 import {
   BookingDetailDto,
+  BookingExtensionDto,
   CancellationPreviewResponse,
+  ExtensionPreviewDto,
   GatewayCheckoutOrderResponse,
   MockPaymentSimulateResponse,
   PaymentVerificationResponse,
@@ -111,17 +113,22 @@ import {
                 <div><span class="muted small">Emergency Contact:</span> <strong>{{ b.customerEmergencyContact }}</strong></div>
               </div>
 
-              <!-- Reschedule & Cancellation buttons -->
-              @if (b.summary.status === 'CONFIRMED' || b.summary.status === 'APPROVED' || b.summary.status === 'PENDING_PAYMENT') {
-                <div class="manage-actions mt-md">
+              <!-- Reschedule & Cancellation & Extension buttons -->
+              <div class="manage-actions mt-md">
+                @if (b.summary.status === 'CONFIRMED' || b.summary.status === 'APPROVED' || b.summary.status === 'PENDING_PAYMENT') {
                   <button type="button" class="btn btn-outline" (click)="openRescheduleModal(b)">
                     Reschedule / Change Dates
                   </button>
                   <button type="button" class="btn btn-danger-outline" (click)="openCancelModal(b)">
                     Cancel Reservation
                   </button>
-                </div>
-              }
+                }
+                @if (b.summary.status === 'CONFIRMED' || b.summary.status === 'ACTIVE') {
+                  <button type="button" class="btn btn-outline" (click)="openExtensionModal(b)">
+                    ⏱ Request Rental Extension
+                  </button>
+                }
+              </div>
             </div>
 
             <!-- Handover & Inspection records -->
@@ -158,6 +165,33 @@ import {
                       New: {{ m.newStartTime | date: 'shortDate' }} → {{ m.newEndTime | date: 'shortDate' }}
                     </div>
                     <div class="small">Price Delta: ₹{{ m.priceDelta | number: '1.2-2' }} ({{ m.adjustmentType }})</div>
+                  </div>
+                }
+              </div>
+            }
+
+            <!-- Duration Extension Requests -->
+            @if (extensions().length > 0) {
+              <div class="card pad mt-md">
+                <h3>Rental Extension Requests</h3>
+                @for (ext of extensions(); track ext.publicId) {
+                  <div class="ext-record">
+                    <div class="record-head">
+                      <div>
+                        <strong>Requested End: {{ ext.requestedEndTime | date: 'medium' }}</strong>
+                        <span class="badge ml-xs" [ngClass]="extBadgeClass(ext.status)">{{ ext.status }}</span>
+                      </div>
+                      <span class="small muted">{{ ext.createdAt | date: 'short' }}</span>
+                    </div>
+                    <div class="small mt-xs">
+                      Additional Hours: {{ ext.additionalHours }}h | Additional Price: ₹{{ ext.additionalPrice | number: '1.2-2' }}
+                    </div>
+                    @if (ext.notes) {
+                      <p class="small muted mt-xs">Notes: {{ ext.notes }}</p>
+                    }
+                    @if (ext.rejectionReason) {
+                      <p class="small mt-xs text-warning">Partner Note: {{ ext.rejectionReason }}</p>
+                    }
                   </div>
                 }
               </div>
@@ -277,6 +311,72 @@ import {
           </div>
         }
 
+        <!-- Extension Request Modal -->
+        @if (showExtensionModal()) {
+          <div class="modal-backdrop">
+            <div class="modal-card">
+              <h3>Request Rental Extension</h3>
+              <p class="small muted">Extend your reservation without rebooking. The partner will review vehicle availability.</p>
+
+              <div class="field mt-sm">
+                <label>Current Return Time</label>
+                <input type="text" [value]="b.summary.endTime | date: 'medium'" disabled />
+              </div>
+
+              <div class="field mt-sm">
+                <label>Requested New Return Time</label>
+                <input
+                  type="datetime-local"
+                  [(ngModel)]="newExtensionEndTime"
+                  (change)="onExtensionTimeChange(b)"
+                  [min]="minExtensionDate(b)"
+                />
+              </div>
+
+              @if (extChecking()) {
+                <div class="alert alert-info mt-sm">Checking vehicle availability and calculating quote...</div>
+              } @else if (extPreview(); as prev) {
+                <div class="ext-preview-box mt-sm">
+                  <div class="pricing-list">
+                    <div><dt>Additional Duration</dt><dd><strong>{{ prev.additionalHours }} hours</strong></dd></div>
+                    <div><dt>Additional Rental Cost</dt><dd class="text-success"><strong>₹{{ prev.additionalPrice | number: '1.2-2' }}</strong></dd></div>
+                  </div>
+                  @if (!prev.available) {
+                    <div class="alert alert-error mt-xs">
+                      ⚠️ Vehicle is not available for requested period: {{ prev.conflictReason }}
+                    </div>
+                  } @else {
+                    <p class="small text-success mt-xs">
+                      ✓ Vehicle is available! Note: Extension payment of ₹{{ prev.additionalPrice | number: '1.2-2' }} will be payable at vehicle return.
+                    </p>
+                  }
+                </div>
+              }
+
+              <div class="field mt-sm">
+                <label>Reason / Notes for Partner</label>
+                <input type="text" [(ngModel)]="extensionNotes" placeholder="e.g. Flight timing rescheduled, extended sightseeing" />
+              </div>
+
+              @if (extModalError()) {
+                <div class="alert alert-error mt-sm">{{ extModalError() }}</div>
+              }
+
+              <div class="modal-actions mt-md">
+                <button
+                  type="button"
+                  class="btn btn-primary"
+                  (click)="submitExtensionRequest(b)"
+                  [disabled]="extSubmitting() || extChecking() || !extPreview()?.available || !newExtensionEndTime"
+                >
+                  {{ extSubmitting() ? 'Submitting...' : 'Submit Extension Request' }}
+                </button>
+                <button type="button" class="btn btn-outline" (click)="closeExtensionModal()">Cancel</button>
+              </div>
+            </div>
+          </div>
+        }
+
         <!-- Payment Simulator Modal -->
         @if (activeOrder(); as order) {
           <div class="modal-backdrop">
@@ -347,7 +447,9 @@ import {
     .deposit-box { background: var(--ir-sea-mist); border: 1px solid #c2e0d8; padding: 0.875rem; border-radius: var(--ir-radius-sm); }
     .dep-head { display: flex; justify-content: space-between; font-weight: 700; font-size: 0.875rem; color: var(--ir-navy); }
     .dep-status { display: flex; justify-content: space-between; align-items: center; margin-top: 0.4rem; }
-    .inspection-record, .mod-record { background: var(--ir-sea-mist); padding: 0.875rem; border-radius: var(--ir-radius-sm); margin-top: 0.5rem; font-size: 0.875rem; border: 1px solid #c2e0d8; }
+    .inspection-record, .mod-record, .ext-record { background: var(--ir-sea-mist); padding: 0.875rem; border-radius: var(--ir-radius-sm); margin-top: 0.5rem; font-size: 0.875rem; border: 1px solid #c2e0d8; }
+    .ext-preview-box { background: var(--ir-sea-mist); padding: 0.875rem; border-radius: var(--ir-radius-sm); border: 1px solid #c2e0d8; }
+    .ml-xs { margin-left: 0.5rem; }
     .record-head { display: flex; justify-content: space-between; }
     .record-stats { display: flex; gap: 1.5rem; margin-top: 0.25rem; }
     .text-success { color: #15803d; font-weight: 600; }
@@ -398,6 +500,15 @@ export class TouristBookingDetailComponent implements OnInit {
   cancelReason = '';
   cancellationPreview = signal<CancellationPreviewResponse | null>(null);
 
+  extensions = signal<BookingExtensionDto[]>([]);
+  showExtensionModal = signal<boolean>(false);
+  newExtensionEndTime = '';
+  extensionNotes = '';
+  extChecking = signal<boolean>(false);
+  extSubmitting = signal<boolean>(false);
+  extPreview = signal<ExtensionPreviewDto | null>(null);
+  extModalError = signal<string | null>(null);
+
   activeOrder = signal<GatewayCheckoutOrderResponse | null>(null);
   actionLoading = signal<boolean>(false);
   modalError = signal<string | null>(null);
@@ -417,6 +528,7 @@ export class TouristBookingDetailComponent implements OnInit {
       next: (b) => {
         this.booking.set(b);
         this.loading.set(false);
+        this.fetchExtensions();
       },
       error: (err) => {
         this.error.set(err?.error?.detail || err?.message || 'Failed to load booking details.');
@@ -695,6 +807,98 @@ export class TouristBookingDetailComponent implements OnInit {
         this.modalError.set(err?.error?.detail || err?.message || 'Cancellation failed.');
       },
     });
+  }
+
+  fetchExtensions(): void {
+    if (!this.bookingPublicId) return;
+    this.bookingService.listExtensions(this.bookingPublicId).subscribe({
+      next: (exts) => this.extensions.set(exts || []),
+      error: () => {},
+    });
+  }
+
+  openExtensionModal(b: BookingDetailDto): void {
+    this.newExtensionEndTime = '';
+    this.extensionNotes = '';
+    this.extPreview.set(null);
+    this.extModalError.set(null);
+    this.showExtensionModal.set(true);
+  }
+
+  closeExtensionModal(): void {
+    this.showExtensionModal.set(false);
+    this.extPreview.set(null);
+    this.extModalError.set(null);
+  }
+
+  minExtensionDate(b: BookingDetailDto): string {
+    return b.summary.endTime ? b.summary.endTime.slice(0, 16) : '';
+  }
+
+  onExtensionTimeChange(b: BookingDetailDto): void {
+    if (!this.newExtensionEndTime) {
+      this.extPreview.set(null);
+      return;
+    }
+    const requested = new Date(this.newExtensionEndTime);
+    const current = new Date(b.summary.endTime);
+    if (requested.getTime() <= current.getTime()) {
+      this.extModalError.set('Requested end time must be after the current return time.');
+      this.extPreview.set(null);
+      return;
+    }
+    this.extModalError.set(null);
+    this.extChecking.set(true);
+    this.bookingService.previewExtension(b.summary.publicId, requested.toISOString()).subscribe({
+      next: (prev) => {
+        this.extPreview.set(prev);
+        this.extChecking.set(false);
+      },
+      error: (err) => {
+        this.extChecking.set(false);
+        this.extModalError.set(err?.error?.detail || err?.message || 'Failed to check extension availability.');
+      },
+    });
+  }
+
+  submitExtensionRequest(b: BookingDetailDto): void {
+    if (!this.newExtensionEndTime || !this.extPreview()?.available) {
+      return;
+    }
+    this.extSubmitting.set(true);
+    this.extModalError.set(null);
+    const requested = new Date(this.newExtensionEndTime).toISOString();
+
+    this.bookingService
+      .requestExtension(
+        b.summary.publicId,
+        requested,
+        this.extensionNotes || 'Customer requested rental extension'
+      )
+      .subscribe({
+        next: () => {
+          this.extSubmitting.set(false);
+          this.closeExtensionModal();
+          this.fetchBooking();
+        },
+        error: (err) => {
+          this.extSubmitting.set(false);
+          this.extModalError.set(err?.error?.detail || err?.message || 'Failed to submit extension request.');
+        },
+      });
+  }
+
+  extBadgeClass(status: string): string {
+    switch (status) {
+      case 'APPROVED':
+        return 'badge-success';
+      case 'PENDING':
+        return 'badge-warning';
+      case 'REJECTED':
+        return 'badge-danger';
+      default:
+        return 'badge-neutral';
+    }
   }
 
   badgeClass(status: string): string {

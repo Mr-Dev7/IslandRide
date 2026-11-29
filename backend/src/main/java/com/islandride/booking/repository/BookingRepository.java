@@ -36,6 +36,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
 
     Page<Booking> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
+    Page<Booking> findByUserIdAndStatusInOrderByCreatedAtDesc(Long userId, Collection<BookingStatus> statuses, Pageable pageable);
+
     List<Booking> findByBusinessIdOrderByCreatedAtDesc(Long businessId);
 
     Page<Booking> findByBusinessIdInOrderByCreatedAtDesc(Collection<Long> businessIds, Pageable pageable);
@@ -103,6 +105,25 @@ public interface BookingRepository extends JpaRepository<Booking, Long>, JpaSpec
             @Param("endTime") Instant endTime,
             @Param("defaultBufferMinutes") int defaultBufferMinutes,
             @Param("excludedStatuses") Collection<String> excludedStatuses
+    );
+    long countByBusinessIdInAndStatus(Collection<Long> businessIds, BookingStatus status);
+
+    long countByBusinessIdInAndStatusIn(Collection<Long> businessIds, Collection<BookingStatus> statuses);
+
+    @Query("SELECT COUNT(b) FROM Booking b WHERE b.business.id IN :businessIds")
+    long countByBusinessIdIn(@Param("businessIds") Collection<Long> businessIds);
+
+    @Query("SELECT b FROM Booking b " +
+           "WHERE b.business.id = :businessId " +
+           "AND b.status NOT IN :excludedStatuses " +
+           "AND b.startTime < :to " +
+           "AND b.endTime > :from " +
+           "ORDER BY b.startTime ASC")
+    List<Booking> findBookingsInScheduleWindow(
+            @Param("businessId") Long businessId,
+            @Param("from") Instant from,
+            @Param("to") Instant to,
+            @Param("excludedStatuses") Collection<BookingStatus> excludedStatuses
     );
 }
 

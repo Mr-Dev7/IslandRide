@@ -26,7 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.List;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 public class AdminFinanceOverviewService {
@@ -176,6 +177,94 @@ public class AdminFinanceOverviewService {
                 forfeited,
                 activeHeldCount,
                 inspectionHoldCount
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<PaymentDtos.PaymentSummaryDto> listTransactions(
+            PaymentStatus status,
+            PaymentMethod method,
+            org.springframework.data.domain.Pageable pageable) {
+        if (status != null) {
+            return paymentRepository.findAll((root, query, cb) -> cb.equal(root.get("status"), status), pageable)
+                    .map(BookingDtoMapper::toPaymentDto);
+        }
+        return paymentRepository.findAllByOrderByCreatedAtDesc(pageable)
+                .map(BookingDtoMapper::toPaymentDto);
+    }
+
+    @Transactional(readOnly = true)
+    public org.springframework.data.domain.Page<com.islandride.administration.dto.AdminFinancialDtos.CommissionRecordDto> listCommissions(
+            Long businessId,
+            org.springframework.data.domain.Pageable pageable) {
+        org.springframework.data.domain.Page<Commission> page = (businessId != null)
+                ? commissionRepository.findByBusinessIdOrderByCreatedAtDesc(businessId, pageable)
+                : commissionRepository.findAllByOrderByCreatedAtDesc(pageable);
+
+        return page.map(this::toCommissionDto);
+    }
+
+    @Transactional(readOnly = true)
+    public List<com.islandride.administration.dto.AdminFinancialDtos.PartnerCommissionSummaryDto> getPartnerCommissionSummaries() {
+        List<Commission> all = commissionRepository.findAll();
+        Map<Long, List<Commission>> byBusiness = all.stream()
+                .filter(c -> c.getBusiness() != null)
+                .collect(Collectors.groupingBy(c -> c.getBusiness().getId()));
+
+        return byBusiness.entrySet().stream()
+                .map(entry -> {
+                    Long bId = entry.getKey();
+                    List<Commission> list = entry.getValue();
+                    String tradeName = list.get(0).getBusiness().getTradeName();
+                    long bookingsCount = list.size();
+                    BigDecimal totalGross = list.stream()
+                            .map(Commission::getGrossBookingAmount)
+                            .filter(Objects::nonNull)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    BigDecimal totalCommission = list.stream()
+                            .map(Commission::getCommissionAmount)
+                            .filter(Objects::nonNull)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    BigDecimal totalPayout = list.stream()
+                            .map(Commission::getPartnerPayoutAmount)
+                            .filter(Objects::nonNull)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+                    BigDecimal totalReceivable = list.stream()
+                            .map(Commission::getPartnerReceivableAmount)
+                            .filter(Objects::nonNull)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                    return new com.islandride.administration.dto.AdminFinancialDtos.PartnerCommissionSummaryDto(
+                            bId, tradeName, bookingsCount, totalGross, totalCommission, totalPayout, totalReceivable
+                    );
+                })
+                .sorted(Comparator.comparing(com.islandride.administration.dto.AdminFinancialDtos.PartnerCommissionSummaryDto::totalGross).reversed())
+                .toList();
+    }
+
+    private com.islandride.administration.dto.AdminFinancialDtos.CommissionRecordDto toCommissionDto(Commission c) {
+        String bookingPubId = c.getBooking() != null ? c.getBooking().getPublicId() : null;
+        String bookingRef = c.getBooking() != null ? c.getBooking().getBookingReference() : null;
+        Long bId = c.getBusiness() != null ? c.getBusiness().getId() : null;
+        String tradeName = c.getBusiness() != null ? c.getBusiness().getTradeName() : null;
+
+        return new com.islandride.administration.dto.AdminFinancialDtos.CommissionRecordDto(
+                c.getId(),
+                bookingPubId,
+                bookingRef,
+                bId,
+                tradeName,
+                c.getGrossBookingAmount(),
+                c.getTaxExcludedAmount(),
+                c.getDepositExcludedAmount(),
+                c.getCommissionPercentage(),
+                c.getCommissionAmount(),
+                c.getPartnerPayoutAmount(),
+                c.getOnlineCollectedAmount(),
+                c.getOfflineCollectedAmount(),
+                c.getPartnerReceivableAmount(),
+                c.getStatus() != null ? c.getStatus().name() : null,
+                c.getCreatedAt()
         );
     }
 }

@@ -7,11 +7,16 @@ import {
   BusinessDto,
   ChangePasswordRequest,
   ForgotPasswordRequest,
+  GoogleAuthRequest,
   LoginRequest,
+  PartnerApplyRequest,
   PartnerRegisterRequest,
   RegisterRequest,
   ResetPasswordRequest,
+  SendOtpRequest,
+  SendOtpResponse,
   UserDto,
+  VerifyOtpRequest,
 } from '../models/auth.models';
 
 @Injectable({
@@ -76,12 +81,56 @@ export class AuthService {
       );
   }
 
+  sendOtp(mobileNumber: string, countryCode: string = '+91'): Observable<SendOtpResponse> {
+    return this.http.post<SendOtpResponse>('/api/v1/auth/otp/send', {
+      mobileNumber,
+      countryCode,
+    });
+  }
+
+  verifyOtp(req: VerifyOtpRequest): Observable<AuthResponse> {
+    return this.http
+      .post<AuthResponse>('/api/v1/auth/otp/verify', req, { withCredentials: true })
+      .pipe(
+        tap((res) => {
+          this.accessTokenSignal.set(res.accessToken);
+          this.currentUser.set(res.user);
+        })
+      );
+  }
+
   register(req: RegisterRequest): Observable<UserDto> {
     return this.http.post<UserDto>('/api/v1/auth/register', req);
   }
 
   registerPartner(req: PartnerRegisterRequest): Observable<BusinessDto> {
     return this.http.post<BusinessDto>('/api/v1/partners/register', req);
+  }
+
+  applyPartner(req: PartnerApplyRequest): Observable<BusinessDto> {
+    return this.http.post<BusinessDto>('/api/v1/partners/apply', req);
+  }
+
+  loginWithGoogle(req: GoogleAuthRequest): Observable<AuthResponse> {
+    return this.http
+      .post<AuthResponse>('/api/v1/auth/google', req, { withCredentials: true })
+      .pipe(
+        tap((res) => {
+          this.accessTokenSignal.set(res.accessToken);
+          this.currentUser.set(res.user);
+        })
+      );
+  }
+
+  adminLogin(req: { email: string; password: string }): Observable<AuthResponse> {
+    return this.http
+      .post<AuthResponse>('/api/v1/auth/admin/login', req, { withCredentials: true })
+      .pipe(
+        tap((res) => {
+          this.accessTokenSignal.set(res.accessToken);
+          this.currentUser.set(res.user);
+        })
+      );
   }
 
   refreshToken(): Observable<AuthResponse> {

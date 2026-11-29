@@ -55,9 +55,25 @@ public class AuditLogService {
             entry.setUserAgent(ua != null && ua.length() > 255 ? ua.substring(0, 255) : ua);
         }
 
-        entry.setOldValues(toJson(oldValues));
-        entry.setNewValues(toJson(newValues));
+        entry.setOldValues(toJson(sanitize(oldValues)));
+        entry.setNewValues(toJson(sanitize(newValues)));
         auditLogRepository.save(entry);
+    }
+
+    private Map<String, Object> sanitize(Map<String, Object> values) {
+        if (values == null || values.isEmpty()) {
+            return values;
+        }
+        Map<String, Object> sanitized = new java.util.LinkedHashMap<>();
+        values.forEach((k, v) -> {
+            String lower = k.toLowerCase(java.util.Locale.ROOT);
+            if (lower.contains("password") || lower.contains("secret") || lower.contains("token") || lower.contains("cvv") || (lower.contains("key") && lower.contains("private"))) {
+                sanitized.put(k, "[REDACTED]");
+            } else {
+                sanitized.put(k, v);
+            }
+        });
+        return sanitized;
     }
 
     private String toJson(Map<String, Object> values) {

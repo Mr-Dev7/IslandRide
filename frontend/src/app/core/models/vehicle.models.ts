@@ -14,7 +14,8 @@ export type VehicleStatus =
   | 'ARCHIVED';
 
 export type DocumentVerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED' | 'EXPIRED';
-export type BlockType = 'MANUAL_BLOCK' | 'MAINTENANCE' | 'DAMAGE_REPAIR' | 'OPERATIONAL_RESTRICTION';
+export type FileScanStatus = 'PENDING' | 'SCANNING' | 'CLEAN' | 'INFECTED' | 'FAILED';
+export type BlockType = 'MANUAL_BLOCK' | 'MAINTENANCE' | 'DAMAGE_REPAIR' | 'OPERATIONAL_RESTRICTION' | 'OFFLINE_RENTAL';
 
 export interface PageResponse<T> {
   content: T[];
@@ -85,6 +86,9 @@ export interface VehicleImageDto {
   primary: boolean;
   displayOrder: number;
   createdAt: string;
+  scanStatus?: FileScanStatus;
+  scanResult?: string | null;
+  scannedAt?: string | null;
 }
 
 export interface PublicVehicleImageDto {
@@ -112,6 +116,9 @@ export interface VehicleDocumentDto {
   rejectionReason: string | null;
   verifiedAt: string | null;
   createdAt: string;
+  scanStatus?: FileScanStatus;
+  scanResult?: string | null;
+  scannedAt?: string | null;
 }
 
 export interface VehiclePricingPlanDto {
@@ -164,6 +171,9 @@ export interface AvailabilityBlockDto {
   status: 'ACTIVE' | 'CANCELLED';
   notes: string | null;
   restrictionDetails: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  offlineBookingReference?: string | null;
   removable: boolean;
   createdAt: string;
   cancelledAt: string | null;
@@ -390,6 +400,9 @@ export interface CreateAvailabilityBlockRequest {
   reason: string;
   notes?: string | null;
   restrictionDetails?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  offlineBookingReference?: string | null;
   removable?: boolean;
 }
 

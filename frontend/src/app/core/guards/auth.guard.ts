@@ -22,12 +22,14 @@ export const authGuard: CanActivateFn = (route, state) => {
         if (isAuth) {
           return true;
         }
-        router.navigate(['/auth/login'], { queryParams: { returnUrl: state.url } });
+        const loginUrl = state.url.startsWith('/admin') ? '/admin/login' : '/auth/login';
+        router.navigate([loginUrl], { queryParams: { returnUrl: state.url } });
         return false;
       })
     );
   }
 
-  router.navigate(['/auth/login'], { queryParams: { returnUrl: state.url } });
+  const loginUrl = state.url.startsWith('/admin') ? '/admin/login' : '/auth/login';
+  router.navigate([loginUrl], { queryParams: { returnUrl: state.url } });
   return false;
 };

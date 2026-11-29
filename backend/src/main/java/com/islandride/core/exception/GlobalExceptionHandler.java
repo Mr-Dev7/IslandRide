@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -127,7 +128,7 @@ public class GlobalExceptionHandler {
                 "https://errors.islandride.in/forbidden",
                 "Access Forbidden",
                 HttpStatus.FORBIDDEN.value(),
-                "You do not possess the required permissions to access this resource.",
+                (ex.getMessage() != null && !ex.getMessage().isBlank()) ? ex.getMessage() : "You do not possess the required permissions to access this resource.",
                 request.getRequestURI(),
                 correlationId
         );
@@ -179,7 +180,9 @@ public class GlobalExceptionHandler {
                 request.getRequestURI(),
                 correlationId
         );
-        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(error);
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(error);
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)

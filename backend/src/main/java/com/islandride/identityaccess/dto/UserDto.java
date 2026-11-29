@@ -10,6 +10,11 @@ public record UserDto(
         String phone,
         String status,
         List<String> roles,
-        Long businessId
-) {}
+        Long businessId,
+        String partnerVerificationStatus
+) {
+    public UserDto(String publicId, String email, String firstName, String lastName, String phone, String status, List<String> roles, Long businessId) {
+        this(publicId, email, firstName, lastName, phone, status, roles, businessId, null);
+    }
+}
 

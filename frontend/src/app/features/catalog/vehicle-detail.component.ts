@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { BookingService } from '../../core/services/booking.service';
+import { BookingStateService } from '../../core/services/booking-state.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { PaymentMode, PricePreviewResponse } from '../../core/models/booking.models';
 import {
@@ -287,7 +288,8 @@ export class VehicleDetailComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly catalogService = inject(CatalogService);
   private readonly bookingService = inject(BookingService);
-  private readonly authService = inject(AuthService);
+  readonly authService = inject(AuthService);
+  private readonly bookingStateService = inject(BookingStateService);
 
   vehicle = signal<PublicVehicleDetailDto | null>(null);
   calendar = signal<VehicleAvailabilityCalendarDto | null>(null);
@@ -313,6 +315,15 @@ export class VehicleDetailComponent implements OnInit {
       return;
     }
 
+    const pending = this.bookingStateService.getPendingBooking();
+    if (pending && pending.serviceType === 'RENTAL' && pending.vehiclePublicId === this.vehiclePublicId) {
+      if (pending.pickupTime) this.checkStart = pending.pickupTime.substring(0, 16);
+      if (pending.returnTime) this.checkEnd = pending.returnTime.substring(0, 16);
+      if (this.authService.isAuthenticated()) {
+        this.bookingStateService.clearPendingBooking();
+      }
+    }
+
     this.catalogService.getVehicleDetail(this.vehiclePublicId).subscribe({
       next: (data) => {
         this.vehicle.set(data);
@@ -320,6 +331,9 @@ export class VehicleDetailComponent implements OnInit {
           this.selectedImageUrl.set(data.images[0].imageUrl);
         }
         this.loading.set(false);
+        if (this.checkStart && this.checkEnd) {
+          this.checkWindowAvailability();
+        }
       },
       error: (err) => {
         this.error.set(err?.error?.detail || 'Vehicle not found or currently unavailable.');
@@ -374,6 +388,17 @@ export class VehicleDetailComponent implements OnInit {
 
   reserveAndCheckout(): void {
     if (!this.authService.isAuthenticated()) {
+      if (this.checkStart && this.checkEnd) {
+        this.bookingStateService.savePendingBooking({
+          serviceType: 'RENTAL',
+          vehiclePublicId: this.vehiclePublicId,
+          vehicleTitle: this.vehicle()?.title,
+          dailyRate: this.vehicle()?.pricingPlan?.dailyRate,
+          pickupTime: new Date(this.checkStart).toISOString(),
+          returnTime: new Date(this.checkEnd).toISOString(),
+          returnUrl: `/vehicles/${this.vehiclePublicId}`,
+        });
+      }
       this.router.navigate(['/auth/login'], { queryParams: { returnUrl: `/vehicles/${this.vehiclePublicId}` } });
       return;
     }

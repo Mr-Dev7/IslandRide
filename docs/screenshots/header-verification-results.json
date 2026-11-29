@@ -1,0 +1,134 @@
+{
+  "timestamp": "2026-11-17T03:48:08.791Z",
+  "viewportAudits": [
+    {
+      "state": "Unauthenticated",
+      "viewport": "1920px (Desktop Full HD)",
+      "width": 1920,
+      "hasHorizontalOverflow": false,
+      "headerVisible": true,
+      "hasSignInBtn": true,
+      "hasSignOutBtn": false
+    },
+    {
+      "state": "Unauthenticated",
+      "viewport": "1551px (Wide Desktop)",
+      "width": 1551,
+      "hasHorizontalOverflow": false,
+      "headerVisible": true,
+      "hasSignInBtn": true,
+      "hasSignOutBtn": false
+    },
+    {
+      "state": "Unauthenticated",
+      "viewport": "1440px (Standard Desktop)",
+      "width": 1440,
+      "hasHorizontalOverflow": false,
+      "headerVisible": true,
+      "hasSignInBtn": true,
+      "hasSignOutBtn": false
+    },
+    {
+      "state": "Unauthenticated",
+      "viewport": "1280px (Compact Desktop)",
+      "width": 1280,
+      "hasHorizontalOverflow": false,
+      "headerVisible": true,
+      "hasSignInBtn": true,
+      "hasSignOutBtn": false
+    },
+    {
+      "state": "Unauthenticated",
+      "viewport": "1024px (Tablet Landscape / Laptop)",
+      "width": 1024,
+      "hasHorizontalOverflow": false,
+      "headerVisible": true,
+      "hasSignInBtn": true,
+      "hasSignOutBtn": false
+    },
+    {
+      "state": "Unauthenticated",
+      "viewport": "768px (Tablet Portrait)",
+      "width": 768,
+      "hasHorizontalOverflow": false,
+      "headerVisible": true,
+      "hasSignInBtn": true,
+      "hasSignOutBtn": false
+    },
+    {
+      "state": "Unauthenticated",
+      "viewport": "430px (iPhone 14 Pro Max)",
+      "width": 430,
+      "hasHorizontalOverflow": false,
+      "headerVisible": true,
+      "hasSignInBtn": true,
+      "hasSignOutBtn": false
+    },
+    {
+      "state": "Unauthenticated",
+      "viewport": "414px (iPhone XR / Plus)",
+      "width": 414,
+      "hasHorizontalOverflow": false,
+      "headerVisible": true,
+      "hasSignInBtn": true,
+      "hasSignOutBtn": false
+    },
+    {
+      "state": "Unauthenticated",
+      "viewport": "390px (iPhone 13 / 14)",
+      "width": 390,
+      "hasHorizontalOverflow": false,
+      "headerVisible": true,
+      "hasSignInBtn": true,
+      "hasSignOutBtn": false
+    },
+    {
+      "state": "Unauthenticated",
+      "viewport": "375px (iPhone SE / Standard)",
+      "width": 375,
+      "hasHorizontalOverflow": false,
+      "headerVisible": true,
+      "hasSignInBtn": true,
+      "hasSignOutBtn": false
+    },
+    {
+      "state": "Unauthenticated",
+      "viewport": "360px (Android Common)",
+      "width": 360,
+      "hasHorizontalOverflow": false,
+      "headerVisible": true,
+      "hasSignInBtn": true,
+      "hasSignOutBtn": false
+    },
+    {
+      "state": "Unauthenticated",
+      "viewport": "320px (Small Mobile)",
+      "width": 320,
+      "hasHorizontalOverflow": false,
+      "headerVisible": true,
+      "hasSignInBtn": true,
+      "hasSignOutBtn": false
+    }
+  ],
+  "screenshots": [
+    "header-unauth-1920px.png",
+    "header-unauth-1440px.png",
+    "header-unauth-1280px.png",
+    "header-unauth-1024px.png",
+    "header-unauth-768px.png",
+    "header-unauth-375px.png",
+    "header-auth-tourist-1440px.png",
+    "header-auth-tourist-dropdown-open.png",
+    "header-auth-tourist-1280px.png",
+    "header-auth-tourist-1024px.png",
+    "header-auth-tourist-mobile-375px.png",
+    "header-auth-tourist-mobile-drawer-open.png",
+    "header-tourist-portal-1440px.png",
+    "header-partner-dashboard-1440px.png",
+    "header-partner-dropdown-open.png",
+    "header-partner-mobile-375px.png",
+    "header-admin-dashboard-1440px.png",
+    "header-admin-dropdown-open.png"
+  ],
+  "roleVerifications": []
+}

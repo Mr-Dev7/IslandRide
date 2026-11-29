@@ -90,6 +90,7 @@ public class PaymentOrchestrationService {
     private final RefundOrchestrationService refundOrchestrationService;
     private final NotificationDispatchService notificationDispatchService;
     private final AuditLogService auditLogService;
+    private final com.islandride.commission.service.PartnerLedgerService partnerLedgerService;
 
     public PaymentOrchestrationService(PaymentRepository paymentRepository,
                                        PaymentAttemptRepository attemptRepository,
@@ -108,6 +109,32 @@ public class PaymentOrchestrationService {
                                        RefundOrchestrationService refundOrchestrationService,
                                        NotificationDispatchService notificationDispatchService,
                                        AuditLogService auditLogService) {
+        this(paymentRepository, attemptRepository, bookingRepository, vehicleRepository,
+             holdRepository, unavailabilityRepository, depositRepository, overbookingRepository,
+             userRepository, paymentStateMachine, gatewayRegistry, gatewayProperties,
+             lifecycleService, bookingPolicyService, refundOrchestrationService,
+             notificationDispatchService, auditLogService, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PaymentOrchestrationService(PaymentRepository paymentRepository,
+                                       PaymentAttemptRepository attemptRepository,
+                                       BookingRepository bookingRepository,
+                                       VehicleRepository vehicleRepository,
+                                       InventoryHoldRepository holdRepository,
+                                       VehicleUnavailabilityRepository unavailabilityRepository,
+                                       SecurityDepositRecordRepository depositRepository,
+                                       OverbookingExceptionRecordRepository overbookingRepository,
+                                       UserRepository userRepository,
+                                       PaymentStateMachine paymentStateMachine,
+                                       PaymentGatewayRegistry gatewayRegistry,
+                                       PaymentGatewayProperties gatewayProperties,
+                                       BookingLifecycleFoundationService lifecycleService,
+                                       BookingPolicyService bookingPolicyService,
+                                       RefundOrchestrationService refundOrchestrationService,
+                                       NotificationDispatchService notificationDispatchService,
+                                       AuditLogService auditLogService,
+                                       com.islandride.commission.service.PartnerLedgerService partnerLedgerService) {
         this.paymentRepository = paymentRepository;
         this.attemptRepository = attemptRepository;
         this.bookingRepository = bookingRepository;
@@ -125,6 +152,7 @@ public class PaymentOrchestrationService {
         this.refundOrchestrationService = refundOrchestrationService;
         this.notificationDispatchService = notificationDispatchService;
         this.auditLogService = auditLogService;
+        this.partnerLedgerService = partnerLedgerService;
     }
 
     @Transactional
@@ -509,6 +537,9 @@ public class PaymentOrchestrationService {
                     captureSourceNote,
                     now
             );
+            if (partnerLedgerService != null && booking.getBusiness() != null) {
+                partnerLedgerService.recordBookingEarning(booking, booking.getBaseRentalAmount(), booking.getCommissionRateSnapshot(), "PAYMENT_CAPTURE");
+            }
             notifyConfirmation(booking, payment);
             auditLogService.record(
                     actorUserId,
@@ -569,6 +600,9 @@ public class PaymentOrchestrationService {
                         "Late webhook capture succeeded while vehicle slot remained free",
                         now
                 );
+                if (partnerLedgerService != null && booking.getBusiness() != null) {
+                    partnerLedgerService.recordBookingEarning(booking, booking.getBaseRentalAmount(), booking.getCommissionRateSnapshot(), "LATE_CAPTURE");
+                }
                 notifyConfirmation(booking, payment);
                 return false;
             } else {
@@ -695,6 +729,8 @@ public class PaymentOrchestrationService {
                     booking.getUser().getId(),
                     "Booking Confirmed: " + booking.getBookingReference(),
                     "Payment of " + payment.getCurrency() + " " + payment.getAmount() + " captured. Your ride is confirmed!",
+                    "BOOKING_CONFIRMATION",
+                    booking.getPublicId(),
                     "/tourist/bookings/" + booking.getPublicId()
             );
         }

@@ -49,3 +49,9 @@ logging:
     org.springframework.security: INFO
     org.flywaydb: INFO
 
+islandride:
+  security:
+    rate-limit:
+      # Local development trusts loopback and Docker bridge network (172.16.0.0/12)
+      trusted-proxies: ${RATELIMIT_TRUSTED_PROXIES:127.0.0.1,::1,0:0:0:0:0:0:0:1,172.16.0.0/12}
+

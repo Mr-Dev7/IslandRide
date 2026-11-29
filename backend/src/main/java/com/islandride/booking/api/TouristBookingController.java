@@ -2,6 +2,8 @@ package com.islandride.booking.api;
 
 import com.islandride.availability.service.InventoryHoldService;
 import com.islandride.booking.dto.BookingDtos;
+import com.islandride.booking.dto.BookingExtensionDtos;
+import com.islandride.booking.service.BookingExtensionService;
 import com.islandride.booking.service.BookingOrchestrationService;
 import com.islandride.core.security.UserPrincipal;
 import com.islandride.paymentfinance.dto.PaymentDtos;
@@ -19,6 +21,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/v1/tourist")
 @PreAuthorize("hasRole('TOURIST')")
@@ -28,13 +32,16 @@ public class TouristBookingController {
     private final BookingOrchestrationService bookingOrchestrationService;
     private final InventoryHoldService holdService;
     private final PaymentOrchestrationService paymentOrchestrationService;
+    private final BookingExtensionService bookingExtensionService;
 
     public TouristBookingController(BookingOrchestrationService bookingOrchestrationService,
                                     InventoryHoldService holdService,
-                                    PaymentOrchestrationService paymentOrchestrationService) {
+                                    PaymentOrchestrationService paymentOrchestrationService,
+                                    BookingExtensionService bookingExtensionService) {
         this.bookingOrchestrationService = bookingOrchestrationService;
         this.holdService = holdService;
         this.paymentOrchestrationService = paymentOrchestrationService;
+        this.bookingExtensionService = bookingExtensionService;
     }
 
     @PostMapping("/holds")
@@ -100,11 +107,12 @@ public class TouristBookingController {
     }
 
     @GetMapping("/bookings")
-    @Operation(summary = "List paginated personal bookings for authenticated tourist")
+    @Operation(summary = "List paginated personal bookings for authenticated tourist with optional status grouping")
     public ResponseEntity<Page<BookingDtos.BookingSummaryDto>> listMyBookings(
             @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) String statusGroup,
             @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return ResponseEntity.ok(bookingOrchestrationService.listTouristBookings(principal.getId(), pageable));
+        return ResponseEntity.ok(bookingOrchestrationService.listTouristBookings(principal.getId(), statusGroup, pageable));
     }
 
     @GetMapping("/bookings/{bookingPublicId}")
@@ -176,5 +184,32 @@ public class TouristBookingController {
                 bookingPublicId,
                 req
         ));
+    }
+
+    @PostMapping("/bookings/{bookingPublicId}/extend")
+    @Operation(summary = "Request an extension on an active or confirmed booking return time")
+    public ResponseEntity<BookingExtensionDtos.BookingExtensionDto> requestExtension(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable String bookingPublicId,
+            @Valid @RequestBody BookingExtensionDtos.CreateExtensionRequest req) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(bookingExtensionService.requestExtension(principal.getId(), bookingPublicId, req));
+    }
+
+    @GetMapping("/bookings/{bookingPublicId}/extensions")
+    @Operation(summary = "Get extension requests for this booking")
+    public ResponseEntity<List<BookingExtensionDtos.BookingExtensionDto>> listExtensions(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable String bookingPublicId) {
+        return ResponseEntity.ok(bookingExtensionService.listExtensionsForBooking(principal, bookingPublicId));
+    }
+
+    @GetMapping("/bookings/{bookingPublicId}/extension-preview")
+    @Operation(summary = "Preview availability and price delta for a requested booking return extension")
+    public ResponseEntity<BookingExtensionDtos.ExtensionPreviewDto> previewExtension(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @PathVariable String bookingPublicId,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE_TIME) java.time.Instant requestedEndTime) {
+        return ResponseEntity.ok(bookingExtensionService.previewExtension(principal.getId(), bookingPublicId, requestedEndTime));
     }
 }

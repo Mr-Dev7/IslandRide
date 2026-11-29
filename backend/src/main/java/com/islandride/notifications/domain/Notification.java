@@ -28,6 +28,12 @@ public class Notification extends BaseEntity {
     @Column(name = "channel", nullable = false, length = 30)
     private NotificationChannel channel = NotificationChannel.IN_APP;
 
+    @Column(name = "category", length = 50)
+    private String category;
+
+    @Column(name = "reference_id", length = 100)
+    private String referenceId;
+
     @Column(name = "target_url")
     private String targetUrl;
 
@@ -82,6 +88,22 @@ public class Notification extends BaseEntity {
 
     public void setChannel(NotificationChannel channel) {
         this.channel = channel;
+    }
+
+    public String getCategory() {
+        return category;
+    }
+
+    public void setCategory(String category) {
+        this.category = category;
+    }
+
+    public String getReferenceId() {
+        return referenceId;
+    }
+
+    public void setReferenceId(String referenceId) {
+        this.referenceId = referenceId;
     }
 
     public String getTargetUrl() {

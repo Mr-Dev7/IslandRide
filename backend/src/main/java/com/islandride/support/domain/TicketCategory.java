@@ -5,6 +5,8 @@ public enum TicketCategory {
     PAYMENT,
     VEHICLE_BREAKDOWN,
     CANCELLATION,
+    REFUND,
+    PARTNER_DISPUTE,
     GENERAL
 }
 
