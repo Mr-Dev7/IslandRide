@@ -24,6 +24,15 @@ export const roleGuard: CanActivateFn = (route) => {
     return false;
   }
 
+  // If attempting partner portal while verification is pending, navigate to application status
+  const path = route.routeConfig?.path || '';
+  if (expectedRoles.some((r) => r.startsWith('ROLE_PARTNER')) && path !== 'application-status') {
+    if (user.partnerVerificationStatus === 'DRAFT' || user.partnerVerificationStatus === 'UNDER_REVIEW') {
+      router.navigate(['/partner/application-status']);
+      return false;
+    }
+  }
+
   return true;
 };
 

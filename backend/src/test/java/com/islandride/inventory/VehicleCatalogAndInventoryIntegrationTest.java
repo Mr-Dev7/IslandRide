@@ -340,6 +340,7 @@ class VehicleCatalogAndInventoryIntegrationTest {
 
         // 4. Filter by islandCode=HAVELOCK + fuelType=DIESEL + sortBy=price_desc
         mockMvc.perform(get("/api/v1/vehicles")
+                        .param("q", catalogTag)
                         .param("islandCode", "HAVELOCK")
                         .param("fuelType", "DIESEL")
                         .param("sortBy", "price_desc"))

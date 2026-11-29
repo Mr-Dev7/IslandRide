@@ -1,16 +1,15 @@
 package com.islandride.auth;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.islandride.core.security.RateLimitService;
 import com.islandride.core.security.RefreshTokenService;
+import com.islandride.identityaccess.domain.EmailVerificationToken;
 import com.islandride.identityaccess.domain.PasswordResetToken;
 import com.islandride.identityaccess.domain.RefreshToken;
 import com.islandride.identityaccess.domain.User;
 import com.islandride.identityaccess.domain.UserStatus;
-import com.islandride.identityaccess.dto.ChangePasswordRequest;
-import com.islandride.identityaccess.dto.ForgotPasswordRequest;
-import com.islandride.identityaccess.dto.LoginRequest;
-import com.islandride.identityaccess.dto.RegisterRequest;
-import com.islandride.identityaccess.dto.ResetPasswordRequest;
+import com.islandride.identityaccess.dto.*;
+import com.islandride.identityaccess.repository.EmailVerificationTokenRepository;
 import com.islandride.identityaccess.repository.PasswordResetTokenRepository;
 import com.islandride.identityaccess.repository.RefreshTokenRepository;
 import com.islandride.identityaccess.repository.UserRepository;
@@ -66,16 +65,29 @@ class AuthenticationIntegrationTest {
     private PasswordResetTokenRepository passwordResetTokenRepository;
 
     @Autowired
+    private EmailVerificationTokenRepository emailVerificationTokenRepository;
+
+    @Autowired
     private AuthService authService;
 
     @Autowired
     private jakarta.persistence.EntityManager entityManager;
+
+    @Autowired(required = false)
+    private RateLimitService rateLimitService;
 
     private String testEmail;
     private String testPhone;
 
     @BeforeEach
     void setUp() {
+        if (rateLimitService != null) {
+            rateLimitService.resetLimit("auth:login:ip:127.0.0.1", AuthService.IP_MAX_LOGIN_ATTEMPTS, AuthService.IP_RATE_LIMIT_WINDOW);
+            rateLimitService.resetLimit("auth:register:ip:127.0.0.1", 30, AuthService.IP_RATE_LIMIT_WINDOW);
+            rateLimitService.resetLimit("auth:forgot-password:ip:127.0.0.1", 10, AuthService.IP_RATE_LIMIT_WINDOW);
+            rateLimitService.resetLimit("auth:reset-password:ip:127.0.0.1", 10, AuthService.IP_RATE_LIMIT_WINDOW);
+            rateLimitService.resetLimit("auth:partner-register:ip:127.0.0.1", 10, AuthService.IP_RATE_LIMIT_WINDOW);
+        }
         testEmail = "tourist_" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
         testPhone = "+9198" + UUID.randomUUID().toString().replaceAll("[^0-9]", "1").substring(0, 8);
     }
@@ -817,5 +829,86 @@ class AuthenticationIntegrationTest {
                         .cookie(refreshCookie)
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("Email Verification Workflow: Token verification, profile update, and single-use enforcement")
+    void testEmailVerificationWorkflow() throws Exception {
+        RegisterRequest registerReq = new RegisterRequest(
+                testEmail,
+                "Password123!",
+                "Verify",
+                "Tester",
+                testPhone
+        );
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(registerReq)))
+                .andExpect(status().isCreated());
+
+        User user = userRepository.findByEmail(testEmail).orElseThrow();
+        List<EmailVerificationToken> tokens = emailVerificationTokenRepository.findAll();
+        assertThat(tokens).isNotEmpty();
+
+        // Create an explicit verification token to test /verify-email endpoint deterministically
+        String rawToken = UUID.randomUUID().toString();
+        EmailVerificationToken explicitToken = new EmailVerificationToken();
+        explicitToken.setUser(user);
+        explicitToken.setTokenHash(RefreshTokenService.hashToken(rawToken));
+        explicitToken.setExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS));
+        explicitToken.setUsed(false);
+        emailVerificationTokenRepository.save(explicitToken);
+
+        // 1. Verify email successfully
+        mockMvc.perform(post("/api/v1/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new VerifyEmailRequest(rawToken))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("Email has been successfully verified"));
+
+        // 2. Token is marked used
+        EmailVerificationToken updatedToken = emailVerificationTokenRepository.findById(explicitToken.getId()).orElseThrow();
+        assertThat(updatedToken.isUsed()).isTrue();
+
+        // 3. Replay fails with 422 Unprocessable Entity (BusinessRuleException)
+        mockMvc.perform(post("/api/v1/auth/verify-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new VerifyEmailRequest(rawToken))))
+                .andExpect(status().isUnprocessableEntity());
+
+        // 4. Resend verification token generates fresh token
+        mockMvc.perform(post("/api/v1/auth/resend-verification")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new ResendVerificationRequest(testEmail))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.message").value("If an unverified account exists with this email, a verification link has been sent."));
+    }
+
+    @Test
+    @DisplayName("Password Length & Complexity: Enforces length bounds and character diversity")
+    void testPasswordComplexityEnforcement() throws Exception {
+        String baseEmail = "complex_" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
+        String basePhone = "+9196" + UUID.randomUUID().toString().replaceAll("[^0-9]", "8").substring(0, 8);
+
+        // 1. Too short (< 8 chars)
+        RegisterRequest shortReq = new RegisterRequest(baseEmail, "Pass1!", "First", "Last", basePhone);
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(shortReq)))
+                .andExpect(status().isBadRequest());
+
+        // 2. No digits (letters only)
+        RegisterRequest noDigitReq = new RegisterRequest(baseEmail, "PasswordOnlyLetters", "First", "Last", basePhone);
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(noDigitReq)))
+                .andExpect(status().isBadRequest());
+
+        // 3. Valid password (letters + numbers, >= 8 chars) succeeds
+        RegisterRequest validReq = new RegisterRequest(baseEmail, "ValidPass123!", "First", "Last", basePhone);
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(validReq)))
+                .andExpect(status().isCreated());
     }
 }

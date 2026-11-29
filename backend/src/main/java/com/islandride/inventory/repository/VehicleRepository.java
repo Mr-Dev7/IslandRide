@@ -37,6 +37,12 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long>, JpaSpec
 
     List<Vehicle> findByBusinessIdAndDeletedAtIsNull(Long businessId);
 
+    List<Vehicle> findByBusinessIdAndStatusAndDeletedAtIsNull(Long businessId, VehicleStatus status);
+
+    long countByBusinessIdAndStatusAndDeletedAtIsNull(Long businessId, VehicleStatus status);
+
+    long countByIslandIdAndStatusAndDeletedAtIsNull(Long islandId, VehicleStatus status);
+
     List<Vehicle> findByIslandIdAndStatusAndDeletedAtIsNull(Long islandId, VehicleStatus status);
 
     long countByCategoryIdAndDeletedAtIsNull(Long categoryId);
@@ -44,5 +50,9 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long>, JpaSpec
     long countByBusinessIdInAndDeletedAtIsNull(Collection<Long> businessIds);
 
     long countByBusinessIdInAndDeletedAtIsNullAndStatus(Collection<Long> businessIds, VehicleStatus status);
+
+    long countByStatusAndDeletedAtIsNull(VehicleStatus status);
+
+    long countByDeletedAtIsNull();
 }
 

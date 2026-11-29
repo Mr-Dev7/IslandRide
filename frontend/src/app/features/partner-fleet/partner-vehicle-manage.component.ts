@@ -111,6 +111,9 @@ import {
                       @if (img.primary) {
                         <span class="badge badge-verified prim-tag">Primary</span>
                       }
+                      @if (img.scanStatus && img.scanStatus !== 'CLEAN') {
+                        <span class="badge status-REJECTED prim-tag" style="top: 2rem;">🛡️ {{ img.scanStatus }}</span>
+                      }
                     </div>
                     <div class="muted small">{{ img.originalFilename || 'image' }}</div>
                     @if (canWrite() && v.status !== 'ARCHIVED') {
@@ -196,12 +199,20 @@ import {
                         </td>
                         <td>
                           <span class="status-pill status-{{ d.verificationStatus }}">{{ d.verificationStatus }}</span>
+                          @if (d.scanStatus && d.scanStatus !== 'CLEAN') {
+                            <div><span class="badge status-REJECTED">🛡️ {{ d.scanStatus }}</span></div>
+                          }
                           @if (d.rejectionReason) {
                             <div class="small muted">{{ d.rejectionReason }}</div>
                           }
                         </td>
                         <td>
-                          <button type="button" class="ir-btn ir-btn-outline ir-btn-sm" (click)="downloadDocument(d)">
+                          <button
+                            type="button"
+                            class="ir-btn ir-btn-outline ir-btn-sm"
+                            [disabled]="d.scanStatus && d.scanStatus !== 'CLEAN'"
+                            (click)="downloadDocument(d)"
+                          >
                             Download ({{ d.originalFilename || 'file' }})
                           </button>
                         </td>
@@ -353,6 +364,7 @@ import {
                     <label>Block Type</label>
                     <select [(ngModel)]="blockForm.blockType" name="bType">
                       <option value="MANUAL_BLOCK">Manual Block</option>
+                      <option value="OFFLINE_RENTAL">Offline Walk-in Rental</option>
                       <option value="MAINTENANCE">Maintenance</option>
                       <option value="DAMAGE_REPAIR">Damage Repair</option>
                       <option value="OPERATIONAL_RESTRICTION">Operational Restriction</option>
@@ -361,6 +373,22 @@ import {
                   <div class="field"><label>Start *</label><input type="datetime-local" [(ngModel)]="blockStartLocal" name="bStart" required /></div>
                   <div class="field"><label>End *</label><input type="datetime-local" [(ngModel)]="blockEndLocal" name="bEnd" required /></div>
                 </div>
+                @if (blockForm.blockType === 'OFFLINE_RENTAL') {
+                  <div class="field-row-3 mt-sm">
+                    <div class="field">
+                      <label>Customer Name *</label>
+                      <input type="text" [(ngModel)]="blockForm.customerName" name="bCustName" placeholder="e.g. Ramesh Patel" required />
+                    </div>
+                    <div class="field">
+                      <label>Customer Phone *</label>
+                      <input type="text" [(ngModel)]="blockForm.customerPhone" name="bCustPhone" placeholder="e.g. +91 9876543210" required />
+                    </div>
+                    <div class="field">
+                      <label>Offline Ref / Room #</label>
+                      <input type="text" [(ngModel)]="blockForm.offlineBookingReference" name="bOfflineRef" placeholder="e.g. WLK-9901 / Room 204" />
+                    </div>
+                  </div>
+                }
                 <div class="field-row">
                   <div class="field"><label>Reason *</label><input type="text" [(ngModel)]="blockForm.reason" name="bReason" required placeholder="e.g. Scheduled 10,000km servicing" /></div>
                   <div class="field"><label>Notes / Restriction Details</label><input type="text" [(ngModel)]="blockForm.notes" name="bNotes" /></div>
@@ -490,10 +518,20 @@ export class PartnerVehicleManageComponent implements OnInit, OnDestroy {
   calToLocal = '';
   blockStartLocal = '';
   blockEndLocal = '';
-  blockForm: { blockType: BlockType; reason: string; notes: string } = {
+  blockForm: {
+    blockType: BlockType;
+    reason: string;
+    notes: string;
+    customerName: string;
+    customerPhone: string;
+    offlineBookingReference: string;
+  } = {
     blockType: 'MANUAL_BLOCK',
     reason: '',
     notes: '',
+    customerName: '',
+    customerPhone: '',
+    offlineBookingReference: '',
   };
 
   readonly canWrite = computed(() => {
@@ -676,6 +714,10 @@ export class PartnerVehicleManageComponent implements OnInit, OnDestroy {
   }
 
   downloadDocument(doc: VehicleDocumentDto): void {
+    if (doc.scanStatus && doc.scanStatus !== 'CLEAN') {
+      alert(`Cannot download document: security scan status is ${doc.scanStatus}`);
+      return;
+    }
     this.partnerService.downloadPrivateFile(doc.downloadUrl).subscribe({
       next: (blob) => {
         const url = URL.createObjectURL(blob);
@@ -787,12 +829,18 @@ export class PartnerVehicleManageComponent implements OnInit, OnDestroy {
         blockType: this.blockForm.blockType,
         reason: this.blockForm.reason,
         notes: this.blockForm.notes || null,
+        customerName: this.blockForm.customerName || null,
+        customerPhone: this.blockForm.customerPhone || null,
+        offlineBookingReference: this.blockForm.offlineBookingReference || null,
       })
       .subscribe({
         next: () => {
           this.busy.set(false);
           this.blockForm.reason = '';
           this.blockForm.notes = '';
+          this.blockForm.customerName = '';
+          this.blockForm.customerPhone = '';
+          this.blockForm.offlineBookingReference = '';
           this.message.set('Availability block created.');
           this.loadAvailability();
         },

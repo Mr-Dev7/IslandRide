@@ -108,12 +108,29 @@ import { AdminVehicleDto, VehicleDocumentDto } from '../../core/models/vehicle.m
                       </td>
                       <td>
                         <span class="status-pill status-{{ doc.verificationStatus }}">{{ doc.verificationStatus }}</span>
+                        @if (doc.scanStatus && doc.scanStatus !== 'CLEAN') {
+                          <div><span class="badge status-REJECTED">🛡️ {{ doc.scanStatus }}</span></div>
+                        }
                         @if (doc.rejectionReason) { <div class="muted small">{{ doc.rejectionReason }}</div> }
                       </td>
                       <td>
                         <div class="actions-row">
-                          <button type="button" class="ir-btn ir-btn-outline ir-btn-sm" (click)="downloadDoc(doc)">Download</button>
-                          <button type="button" class="ir-btn ir-btn-secondary ir-btn-sm" [disabled]="busy()" (click)="verifyDoc(doc.publicId, 'VERIFIED')">Verify</button>
+                          <button
+                            type="button"
+                            class="ir-btn ir-btn-outline ir-btn-sm"
+                            [disabled]="doc.scanStatus && doc.scanStatus !== 'CLEAN'"
+                            (click)="downloadDoc(doc)"
+                          >
+                            Download
+                          </button>
+                          <button
+                            type="button"
+                            class="ir-btn ir-btn-secondary ir-btn-sm"
+                            [disabled]="busy() || (doc.scanStatus && doc.scanStatus !== 'CLEAN')"
+                            (click)="verifyDoc(doc.publicId, 'VERIFIED')"
+                          >
+                            Verify
+                          </button>
                           <button type="button" class="ir-btn ir-btn-danger ir-btn-sm" [disabled]="busy()" (click)="openDocRejectModal(doc.publicId)">Reject</button>
                         </div>
                       </td>
@@ -299,6 +316,10 @@ export class AdminVehicleReviewComponent implements OnInit, OnDestroy {
   }
 
   downloadDoc(doc: VehicleDocumentDto): void {
+    if (doc.scanStatus && doc.scanStatus !== 'CLEAN') {
+      alert(`Cannot download document: security scan status is ${doc.scanStatus}`);
+      return;
+    }
     this.adminService.downloadDocument(this.vehiclePublicId, doc.publicId).subscribe({
       next: (blob) => {
         const url = URL.createObjectURL(blob);

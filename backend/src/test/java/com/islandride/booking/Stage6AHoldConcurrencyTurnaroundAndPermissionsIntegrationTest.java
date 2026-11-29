@@ -1023,6 +1023,14 @@ class Stage6AHoldConcurrencyTurnaroundAndPermissionsIntegrationTest {
                             "DELETE FROM BookingStatusHistory h WHERE h.booking.id IN (SELECT b.id FROM Booking b WHERE b.vehicle.id = :vid)")
                     .setParameter("vid", fx.vehicleId())
                     .executeUpdate();
+            entityManager.createNativeQuery("UPDATE partner_ledger_entries SET reversal_of_id = NULL WHERE business_id = :bid")
+                    .setParameter("bid", fx.businessId()).executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM partner_ledger_entries WHERE business_id = :bid")
+                    .setParameter("bid", fx.businessId()).executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM payout_requests WHERE business_id = :bid")
+                    .setParameter("bid", fx.businessId()).executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM partner_bank_accounts WHERE business_id = :bid")
+                    .setParameter("bid", fx.businessId()).executeUpdate();
             entityManager.createQuery("DELETE FROM Booking b WHERE b.vehicle.id = :vid")
                     .setParameter("vid", fx.vehicleId())
                     .executeUpdate();

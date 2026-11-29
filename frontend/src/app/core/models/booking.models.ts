@@ -488,4 +488,42 @@ export interface PartnerFinancialOverviewDto {
   recentSettlements: SettlementDetailDto[];
 }
 
+export interface ExtensionPreviewDto {
+  bookingPublicId: string;
+  currentEndTime: string;
+  requestedEndTime: string;
+  additionalHours: number;
+  additionalPrice: number;
+  available: boolean;
+  conflictReason: string | null;
+}
+
+export interface BookingExtensionDto {
+  publicId: string;
+  bookingPublicId: string;
+  requestedEndTime: string;
+  originalEndTime: string;
+  additionalHours: number;
+  additionalPrice: number;
+  status: string;
+  notes: string | null;
+  rejectionReason: string | null;
+  createdByUserId: number;
+  decidedByUserId: number | null;
+  decidedAt: string | null;
+  createdAt: string;
+}
+
+export interface TouristNotificationDto {
+  publicId: string;
+  title: string;
+  body: string;
+  category: string;
+  referenceId: string | null;
+  targetUrl: string | null;
+  isRead: boolean;
+  readAt: string | null;
+  createdAt: string;
+}
+
 export type BookingPage = PageResponse<BookingSummaryDto>;

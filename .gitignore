@@ -57,4 +57,7 @@ redis-data/
 storage/
 backend/storage/
 
+# Database Backups & Dumps
+backups/
+*.sql.gz
 

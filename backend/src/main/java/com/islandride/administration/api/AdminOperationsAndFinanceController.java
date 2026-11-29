@@ -48,8 +48,11 @@ public class AdminOperationsAndFinanceController {
     @GetMapping("/bookings")
     @Operation(summary = "List paginated system bookings for operations and support")
     public ResponseEntity<Page<BookingDtos.BookingSummaryDto>> listAllBookings(
+            @RequestParam(required = false) BookingStatus status,
+            @RequestParam(required = false) Long businessId,
+            @RequestParam(required = false) String search,
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
-        return ResponseEntity.ok(bookingOrchestrationService.listAdminBookings(pageable));
+        return ResponseEntity.ok(bookingOrchestrationService.listAdminBookings(status, businessId, search, pageable));
     }
 
     @GetMapping("/bookings/{bookingPublicId}")
@@ -149,5 +152,31 @@ public class AdminOperationsAndFinanceController {
     public ResponseEntity<Map<String, Object>> triggerBookingExpirationSweep() {
         int expired = bookingOrchestrationService.expireStaleBookings();
         return ResponseEntity.ok(Map.of("status", "SUCCESS", "expiredBookingsCount", expired));
+    }
+
+    @GetMapping("/finance/transactions")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'FINANCE_ADMIN')")
+    @Operation(summary = "List paginated payments and transaction records")
+    public ResponseEntity<Page<PaymentDtos.PaymentSummaryDto>> listTransactions(
+            @RequestParam(required = false) com.islandride.paymentfinance.domain.PaymentStatus status,
+            @RequestParam(required = false) com.islandride.paymentfinance.domain.PaymentMethod method,
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ResponseEntity.ok(financeOverviewService.listTransactions(status, method, pageable));
+    }
+
+    @GetMapping("/finance/commissions")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'FINANCE_ADMIN')")
+    @Operation(summary = "List paginated platform commission entries per booking")
+    public ResponseEntity<Page<com.islandride.administration.dto.AdminFinancialDtos.CommissionRecordDto>> listCommissions(
+            @RequestParam(required = false) Long businessId,
+            @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ResponseEntity.ok(financeOverviewService.listCommissions(businessId, pageable));
+    }
+
+    @GetMapping("/finance/commissions/partner-summary")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'FINANCE_ADMIN')")
+    @Operation(summary = "Aggregated commission summary and partner receivables by partner")
+    public ResponseEntity<List<com.islandride.administration.dto.AdminFinancialDtos.PartnerCommissionSummaryDto>> getPartnerCommissionSummaries() {
+        return ResponseEntity.ok(financeOverviewService.getPartnerCommissionSummaries());
     }
 }

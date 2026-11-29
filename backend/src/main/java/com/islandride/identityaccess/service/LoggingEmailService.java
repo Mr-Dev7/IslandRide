@@ -13,17 +13,36 @@ public class LoggingEmailService implements EmailService {
 
     @Override
     public void sendPasswordResetEmail(String toEmail, String resetToken) {
-        // Do not expose raw token values in logs according to security rules
-        log.info("Dispatched password reset notification to masked recipient: {}@{}", 
-                toEmail.substring(0, Math.min(3, toEmail.indexOf('@'))),
-                toEmail.substring(toEmail.indexOf('@') + 1));
+        log.info("Dispatched password reset notification to masked recipient: {}", maskEmail(toEmail));
     }
 
     @Override
     public void sendWelcomeEmail(String toEmail, String name) {
-        log.info("Dispatched welcome email to recipient: {}@{}", 
-                toEmail.substring(0, Math.min(3, toEmail.indexOf('@'))),
-                toEmail.substring(toEmail.indexOf('@') + 1));
+        log.info("Dispatched welcome email to recipient: {}", maskEmail(toEmail));
+    }
+
+    @Override
+    public void sendEmailVerification(String toEmail, String verificationToken) {
+        log.info("Dispatched email verification link to recipient: {}", maskEmail(toEmail));
+    }
+
+    @Override
+    public void sendBookingConfirmationEmail(String toEmail, String bookingReference, String vehicleSummary, String pickupDate, String returnDate) {
+        log.info("Dispatched booking confirmation for reference [{}] to recipient: {}", bookingReference, maskEmail(toEmail));
+    }
+
+    @Override
+    public void sendBookingCancellationEmail(String toEmail, String bookingReference, String reason) {
+        log.info("Dispatched booking cancellation for reference [{}] to recipient: {}", bookingReference, maskEmail(toEmail));
+    }
+
+    private static String maskEmail(String email) {
+        if (email == null || !email.contains("@")) {
+            return "***";
+        }
+        int atIndex = email.indexOf('@');
+        String local = email.substring(0, Math.min(3, atIndex));
+        String domain = email.substring(atIndex + 1);
+        return local + "***@" + domain;
     }
 }
-

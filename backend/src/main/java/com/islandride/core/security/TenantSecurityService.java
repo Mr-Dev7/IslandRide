@@ -187,6 +187,14 @@ public class TenantSecurityService {
     }
 
     /**
+     * Resolves and verifies write access for partner fleet, driver and dispatch operations.
+     */
+    @Transactional(readOnly = true)
+    public Business resolvePartnerBusinessForWrite(String optionalBusinessPublicId) {
+        return resolvePartnerBusinessForInventoryWrite(optionalBusinessPublicId);
+    }
+
+    /**
      * Checks if current user matches the target user ID or has administrative oversight.
      */
     public boolean isSelfOrAdmin(Long targetUserId) {
@@ -218,6 +226,16 @@ public class TenantSecurityService {
     public void requireBusinessReadAccess(Long businessId) {
         if (!hasBusinessAccess(businessId)) {
             throw new AccessDeniedException("You are not authorized to access this rental business resource.");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public void requireBusinessWriteAccess(Long businessId) {
+        if (!hasBusinessManagementAccess(businessId)) {
+            throw new AccessDeniedException("Your partner role does not permit modifying financial or business resources.");
+        }
+        if (!isBusinessApproved(businessId)) {
+            throw new AccessDeniedException("Your rental business must be verified and APPROVED before performing this action.");
         }
     }
 

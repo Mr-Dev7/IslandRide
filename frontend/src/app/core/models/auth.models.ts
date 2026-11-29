@@ -17,6 +17,7 @@ export interface UserDto {
   status: 'ACTIVE' | 'PENDING_VERIFICATION' | 'SUSPENDED' | 'LOCKED' | 'DISABLED';
   roles: RoleType[];
   businessId?: number;
+  partnerVerificationStatus?: 'DRAFT' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'NOT_REGISTERED';
 }
 
 export interface AuthResponse {
@@ -29,6 +30,54 @@ export interface AuthResponse {
 export interface LoginRequest {
   email: string;
   password: string;
+  loginMode?: 'TOURIST' | 'PARTNER' | 'ADMIN';
+}
+
+export interface GoogleAuthRequest {
+  idToken: string;
+  accountType: 'TOURIST' | 'PARTNER';
+}
+
+export interface SendOtpRequest {
+  mobileNumber: string;
+  countryCode?: string;
+}
+
+export interface SendOtpResponse {
+  message: string;
+  cooldownSeconds: number;
+  expiresInSeconds: number;
+  devOtp?: string;
+}
+
+export interface VerifyOtpRequest {
+  mobileNumber: string;
+  otp: string;
+  countryCode?: string;
+  accountType?: 'TOURIST' | 'PARTNER';
+}
+
+export interface PartnerApplyRequest {
+  legalName: string;
+  tradeName: string;
+  gstin?: string;
+  panNumber?: string;
+  phone?: string;
+  primaryIslandId?: number;
+  serviceType?: string;
+}
+
+export interface AdminCreatePartnerRequest {
+  ownerEmail: string;
+  ownerFirstName: string;
+  ownerLastName: string;
+  ownerPhone: string;
+  legalName: string;
+  tradeName: string;
+  gstin?: string;
+  panNumber?: string;
+  commissionRate?: number;
+  autoVerify: boolean;
 }
 
 export interface RegisterRequest {
@@ -49,6 +98,8 @@ export interface PartnerRegisterRequest {
   tradeName: string;
   gstin?: string;
   panNumber?: string;
+  primaryIslandId?: number;
+  serviceType?: string;
 }
 
 export interface BusinessDto {
@@ -60,6 +111,16 @@ export interface BusinessDto {
   verificationStatus: 'DRAFT' | 'UNDER_REVIEW' | 'APPROVED' | 'REJECTED' | 'SUSPENDED';
   rejectionReason?: string;
   commissionRate: number;
+  primaryIslandId?: number;
+  primaryIslandName?: string;
+  address?: string;
+  contactPhone?: string;
+  contactEmail?: string;
+  description?: string;
+  logoUrl?: string;
+  bannerImageUrl?: string;
+  active?: boolean;
+  services?: string[];
 }
 
 export interface ForgotPasswordRequest {

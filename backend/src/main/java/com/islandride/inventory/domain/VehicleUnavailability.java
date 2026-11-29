@@ -40,6 +40,15 @@ public class VehicleUnavailability extends BaseEntity {
     @Column(name = "restriction_details")
     private String restrictionDetails;
 
+    @Column(name = "customer_name", length = 120)
+    private String customerName;
+
+    @Column(name = "customer_phone", length = 30)
+    private String customerPhone;
+
+    @Column(name = "offline_booking_reference", length = 60)
+    private String offlineBookingReference;
+
     @Column(name = "is_removable", nullable = false)
     private boolean removable = true;
 
@@ -153,6 +162,30 @@ public class VehicleUnavailability extends BaseEntity {
 
     public void setRestrictionDetails(String restrictionDetails) {
         this.restrictionDetails = restrictionDetails;
+    }
+
+    public String getCustomerName() {
+        return customerName;
+    }
+
+    public void setCustomerName(String customerName) {
+        this.customerName = customerName;
+    }
+
+    public String getCustomerPhone() {
+        return customerPhone;
+    }
+
+    public void setCustomerPhone(String customerPhone) {
+        this.customerPhone = customerPhone;
+    }
+
+    public String getOfflineBookingReference() {
+        return offlineBookingReference;
+    }
+
+    public void setOfflineBookingReference(String offlineBookingReference) {
+        this.offlineBookingReference = offlineBookingReference;
     }
 
     public boolean isRemovable() {

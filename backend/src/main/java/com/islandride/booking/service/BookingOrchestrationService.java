@@ -127,6 +127,7 @@ public class BookingOrchestrationService {
     private final BookingDtoMapper dtoMapper;
     private final IdempotencyService idempotencyService;
     private final TransactionTemplate transactionTemplate;
+    private final com.islandride.commission.service.PartnerLedgerService partnerLedgerService;
 
     private final PartnerStaffRepository partnerStaffRepository;
 
@@ -159,7 +160,8 @@ public class BookingOrchestrationService {
                                        AuditLogService auditLogService,
                                        BookingDtoMapper dtoMapper,
                                        IdempotencyService idempotencyService,
-                                       PlatformTransactionManager transactionManager) {
+                                       PlatformTransactionManager transactionManager,
+                                       com.islandride.commission.service.PartnerLedgerService partnerLedgerService) {
         this.bookingRepository = bookingRepository;
         this.statusHistoryRepository = statusHistoryRepository;
         this.vehicleRepository = vehicleRepository;
@@ -190,6 +192,7 @@ public class BookingOrchestrationService {
         this.dtoMapper = dtoMapper;
         this.idempotencyService = idempotencyService;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.partnerLedgerService = partnerLedgerService;
     }
 
     public record BookingCreationResult(
@@ -821,6 +824,25 @@ public class BookingOrchestrationService {
         bookingRepository.save(booking);
 
         executeSettlementRefunds(booking, preview, touristUserId, now);
+
+        if (booking.getUser() != null) {
+            notificationDispatchService.sendInAppNotification(
+                    booking.getUser().getId(),
+                    "Booking Cancelled: " + booking.getBookingReference(),
+                    "Your reservation " + booking.getBookingReference() + " has been cancelled. Net refund amount: ₹" + preview.totalRefundAmount(),
+                    "BOOKING_CANCELLATION",
+                    booking.getPublicId(),
+                    "/tourist/bookings/" + booking.getPublicId()
+            );
+        }
+
+        notifyPartnerStaff(
+                booking,
+                "Booking Cancelled by Customer: " + booking.getBookingReference(),
+                "Customer has cancelled booking " + booking.getBookingReference() + ". Vehicle " + booking.getVehicle().getTitle() + " is now free for new bookings.",
+                "BOOKING_CANCELLATION"
+        );
+
         return dtoMapper.toDetail(booking);
     }
 
@@ -1001,6 +1023,17 @@ public class BookingOrchestrationService {
         );
         bookingRepository.save(booking);
 
+        if (booking.getUser() != null) {
+            notificationDispatchService.sendInAppNotification(
+                    booking.getUser().getId(),
+                    "Rental Started: " + booking.getBookingReference(),
+                    "Vehicle handover complete. Safe journeys in Andaman! Odometer recorded: " + req.odometerReading() + " km.",
+                    "RENTAL_STATUS",
+                    booking.getPublicId(),
+                    "/tourist/bookings/" + booking.getPublicId()
+            );
+        }
+
         auditLogService.record(
                 staffUserId,
                 "HANDOVER_PICKUP_RECORDED",
@@ -1090,6 +1123,26 @@ public class BookingOrchestrationService {
         );
         booking.setCompletedAt(now);
         bookingRepository.save(booking);
+
+        if (partnerLedgerService != null && booking.getBusiness() != null) {
+            partnerLedgerService.recordBookingEarning(
+                    booking,
+                    booking.getBaseRentalAmount(),
+                    booking.getCommissionRateSnapshot(),
+                    "RETURN_HANDOVER"
+            );
+        }
+
+        if (booking.getUser() != null) {
+            notificationDispatchService.sendInAppNotification(
+                    booking.getUser().getId(),
+                    "Rental Completed: " + booking.getBookingReference(),
+                    "Vehicle return inspection complete and rental concluded. Thank you for riding with IslandRide!",
+                    "RENTAL_STATUS",
+                    booking.getPublicId(),
+                    "/tourist/bookings/" + booking.getPublicId()
+            );
+        }
 
         // Record official platform commission strictly excluding tax & deposit
         BigDecimal onlineRentalCollected = paymentRepository.findByBookingId(booking.getId()).stream()
@@ -1322,6 +1375,25 @@ public class BookingOrchestrationService {
 
     @Transactional(readOnly = true)
     public Page<BookingDtos.BookingSummaryDto> listTouristBookings(Long touristUserId, Pageable pageable) {
+        return listTouristBookings(touristUserId, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<BookingDtos.BookingSummaryDto> listTouristBookings(Long touristUserId, String statusGroup, Pageable pageable) {
+        if (statusGroup != null && !statusGroup.isBlank()) {
+            String normalized = statusGroup.trim().toUpperCase(Locale.ROOT);
+            Collection<BookingStatus> statuses = switch (normalized) {
+                case "UPCOMING" -> List.of(BookingStatus.CONFIRMED, BookingStatus.APPROVED, BookingStatus.PENDING_PAYMENT);
+                case "ACTIVE" -> List.of(BookingStatus.ACTIVE);
+                case "COMPLETED" -> List.of(BookingStatus.COMPLETED);
+                case "CANCELLED" -> List.of(BookingStatus.CANCELLED, BookingStatus.REJECTED, BookingStatus.EXPIRED, BookingStatus.NO_SHOW);
+                default -> null;
+            };
+            if (statuses != null) {
+                return bookingRepository.findByUserIdAndStatusInOrderByCreatedAtDesc(touristUserId, statuses, pageable)
+                        .map(dtoMapper::toSummary);
+            }
+        }
         return bookingRepository.findByUserIdOrderByCreatedAtDesc(touristUserId, pageable)
                 .map(dtoMapper::toSummary);
     }
@@ -1363,7 +1435,39 @@ public class BookingOrchestrationService {
 
     @Transactional(readOnly = true)
     public Page<BookingDtos.BookingSummaryDto> listAdminBookings(Pageable pageable) {
-        return bookingRepository.findAll(pageable).map(dtoMapper::toSummary);
+        return listAdminBookings(null, null, null, pageable);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<BookingDtos.BookingSummaryDto> listAdminBookings(
+            BookingStatus status,
+            Long businessId,
+            String search,
+            Pageable pageable) {
+        if (status == null && businessId == null && (search == null || search.isBlank())) {
+            return bookingRepository.findAll(pageable).map(dtoMapper::toSummary);
+        }
+
+        org.springframework.data.jpa.domain.Specification<Booking> spec = (root, query, cb) -> {
+            java.util.List<jakarta.persistence.criteria.Predicate> predicates = new java.util.ArrayList<>();
+            if (status != null) {
+                predicates.add(cb.equal(root.get("status"), status));
+            }
+            if (businessId != null) {
+                predicates.add(cb.equal(root.get("business").get("id"), businessId));
+            }
+            if (search != null && !search.isBlank()) {
+                String pattern = "%" + search.trim().toLowerCase(java.util.Locale.ROOT) + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("bookingReference")), pattern),
+                        cb.like(cb.lower(root.get("publicId")), pattern),
+                        cb.like(cb.lower(root.get("user").get("email")), pattern)
+                ));
+            }
+            return cb.and(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        };
+
+        return bookingRepository.findAll(spec, pageable).map(dtoMapper::toSummary);
     }
 
     @Transactional(readOnly = true)
@@ -1564,6 +1668,21 @@ public class BookingOrchestrationService {
                         partnerUserId,
                         "New Booking Request: " + booking.getBookingReference(),
                         "A tourist requested booking for vehicle " + booking.getVehicle().getTitle() + ". Approve before " + booking.getApprovalExpiresAt(),
+                        "/partner/bookings/" + booking.getPublicId()
+                ));
+    }
+
+    private void notifyPartnerStaff(Booking booking, String title, String body, String category) {
+        partnerStaffRepository.findByBusinessIdAndActiveTrue(booking.getBusiness().getId()).stream()
+                .map(s -> s.getUser().getId())
+                .distinct()
+                .limit(5)
+                .forEach(partnerUserId -> notificationDispatchService.sendInAppNotification(
+                        partnerUserId,
+                        title,
+                        body,
+                        category,
+                        booking.getPublicId(),
                         "/partner/bookings/" + booking.getPublicId()
                 ));
     }

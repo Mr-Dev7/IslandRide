@@ -6,6 +6,7 @@ import com.islandride.availability.domain.InventoryHold;
 import com.islandride.availability.repository.InventoryHoldRepository;
 import com.islandride.availability.dto.AvailabilityBlockDto;
 import com.islandride.availability.dto.CreateAvailabilityBlockRequest;
+import com.islandride.availability.dto.PartnerScheduleDtos;
 import com.islandride.availability.dto.PublicAvailabilitySlotDto;
 import com.islandride.availability.dto.VehicleAvailabilityCalendarDto;
 import com.islandride.booking.domain.Booking;
@@ -35,6 +36,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class AvailabilityService {
@@ -110,6 +112,71 @@ public class AvailabilityService {
     }
 
     @Transactional(readOnly = true)
+    public PartnerScheduleDtos.PartnerFleetScheduleDto getPartnerFleetSchedule(
+            String optionalBusinessPublicId, Instant from, Instant to) {
+        Business business = tenantSecurityService.resolvePartnerBusinessForRead(optionalBusinessPublicId);
+        Instant windowFrom = from != null ? from : Instant.now().minus(Duration.ofDays(1));
+        Instant windowTo = to != null ? to : Instant.now().plus(Duration.ofDays(14));
+
+        List<Vehicle> vehicles = vehicleRepository.findByBusinessIdAndDeletedAtIsNull(business.getId());
+        List<Long> businessIds = List.of(business.getId());
+
+        List<VehicleUnavailability> blocks = unavailabilityRepository.findBlocksInScheduleWindow(
+                businessIds, AvailabilityBlockStatus.ACTIVE, windowFrom, windowTo);
+        Map<Long, List<VehicleUnavailability>> blocksByVehicle = blocks.stream()
+                .collect(Collectors.groupingBy(b -> b.getVehicle().getId()));
+
+        List<Booking> bookings = bookingRepository.findBookingsInScheduleWindow(
+                business.getId(), windowFrom, windowTo, NON_BLOCKING_BOOKING_STATUSES);
+        Map<Long, List<Booking>> bookingsByVehicle = bookings.stream()
+                .collect(Collectors.groupingBy(b -> b.getVehicle().getId()));
+
+        List<PartnerScheduleDtos.VehicleScheduleItemDto> vehicleSchedules = vehicles.stream()
+                .map(v -> {
+                    List<PartnerScheduleDtos.ScheduleEntryDto> entries = new ArrayList<>();
+                    for (Booking b : bookingsByVehicle.getOrDefault(v.getId(), List.of())) {
+                        String custName = (b.getUser() != null)
+                                ? (b.getUser().getFirstName() + " " + (b.getUser().getLastName() != null ? b.getUser().getLastName() : "")).trim()
+                                : "Tourist";
+                        entries.add(new PartnerScheduleDtos.ScheduleEntryDto(
+                                b.getPublicId(),
+                                "ONLINE_BOOKING",
+                                b.getStartTime(),
+                                b.getEndTime(),
+                                custName,
+                                b.getUser() != null ? b.getUser().getPhone() : null,
+                                b.getBookingReference(),
+                                b.getStatus().name()
+                        ));
+                    }
+                    for (VehicleUnavailability blk : blocksByVehicle.getOrDefault(v.getId(), List.of())) {
+                        entries.add(new PartnerScheduleDtos.ScheduleEntryDto(
+                                blk.getPublicId(),
+                                blk.getBlockType().name(),
+                                blk.getStartTime(),
+                                blk.getEndTime(),
+                                blk.getCustomerName() != null ? blk.getCustomerName() : blk.getReason(),
+                                blk.getCustomerPhone(),
+                                blk.getOfflineBookingReference(),
+                                blk.getStatus().name()
+                        ));
+                    }
+                    entries.sort(Comparator.comparing(PartnerScheduleDtos.ScheduleEntryDto::startTime));
+                    return new PartnerScheduleDtos.VehicleScheduleItemDto(
+                            v.getPublicId(),
+                            v.getRegistrationNumber(),
+                            v.getMake(),
+                            v.getModel(),
+                            v.getStatus().name(),
+                            entries
+                    );
+                })
+                .collect(Collectors.toList());
+
+        return new PartnerScheduleDtos.PartnerFleetScheduleDto(windowFrom, windowTo, vehicleSchedules);
+    }
+
+    @Transactional(readOnly = true)
     public boolean isVehicleAvailable(Long vehicleId, Instant startTime, Instant endTime) {
         validateWindow(startTime, endTime);
         Vehicle vehicle = vehicleRepository.findById(vehicleId)
@@ -161,6 +228,9 @@ public class AvailabilityService {
         block.setStatus(AvailabilityBlockStatus.ACTIVE);
         block.setNotes(normalizeBlank(request.notes()));
         block.setRestrictionDetails(normalizeBlank(request.restrictionDetails()));
+        block.setCustomerName(normalizeBlank(request.customerName()));
+        block.setCustomerPhone(normalizeBlank(request.customerPhone()));
+        block.setOfflineBookingReference(normalizeBlank(request.offlineBookingReference()));
         block.setRemovable(request.removable() == null || request.removable());
         block.setCreatedBy(tenantSecurityService.getCurrentUserIdOrNull());
 
@@ -352,13 +422,17 @@ public class AvailabilityService {
                 b.getRestrictionDetails(),
                 b.isRemovable(),
                 b.getCreatedAt(),
-                b.getCancelledAt()
+                b.getCancelledAt(),
+                b.getCustomerName(),
+                b.getCustomerPhone(),
+                b.getOfflineBookingReference()
         );
     }
 
     private static PublicAvailabilitySlotDto toPublicSlot(VehicleUnavailability b) {
         String slotType = b.getBlockType() != null ? b.getBlockType().name() : "UNAVAILABLE";
         String displayLabel = switch (b.getBlockType()) {
+            case OFFLINE_RENTAL -> "Booked offline";
             case MAINTENANCE, DAMAGE_REPAIR -> "Scheduled maintenance";
             case OPERATIONAL_RESTRICTION -> b.getRestrictionDetails() != null && !b.getRestrictionDetails().isBlank()
                     ? b.getRestrictionDetails()
@@ -373,6 +447,9 @@ public class AvailabilityService {
             return BlockType.MANUAL_BLOCK;
         }
         String upper = reason.trim().toUpperCase();
+        if (upper.contains("OFFLINE") || upper.contains("WALK") || upper.contains("DIRECT")) {
+            return BlockType.OFFLINE_RENTAL;
+        }
         if (upper.contains("MAINT")) {
             return BlockType.MAINTENANCE;
         }

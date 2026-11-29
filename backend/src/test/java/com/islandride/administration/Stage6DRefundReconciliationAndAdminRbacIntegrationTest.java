@@ -171,6 +171,14 @@ class Stage6DRefundReconciliationAndAdminRbacIntegrationTest {
                         .setParameter("bid", bizId).executeUpdate();
                 entityManager.createQuery("DELETE FROM Payment p WHERE p.booking.business.id = :bid")
                         .setParameter("bid", bizId).executeUpdate();
+                entityManager.createNativeQuery("UPDATE partner_ledger_entries SET reversal_of_id = NULL WHERE business_id = :bid")
+                        .setParameter("bid", bizId).executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM partner_ledger_entries WHERE business_id = :bid")
+                        .setParameter("bid", bizId).executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM payout_requests WHERE business_id = :bid")
+                        .setParameter("bid", bizId).executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM partner_bank_accounts WHERE business_id = :bid")
+                        .setParameter("bid", bizId).executeUpdate();
                 entityManager.createQuery("DELETE FROM Booking b WHERE b.business.id = :bid")
                         .setParameter("bid", bizId).executeUpdate();
                 entityManager.createQuery("DELETE FROM Vehicle v WHERE v.business.id = :bid")
@@ -757,11 +765,13 @@ class Stage6DRefundReconciliationAndAdminRbacIntegrationTest {
     void testBookingExpirationScheduler_SweepsExpiredApprovalAndPaymentDeadlines() {
         Booking staleApproval = createSampleBooking(BookingStatus.AWAITING_PARTNER_APPROVAL);
         staleApproval.setApprovalExpiresAt(Instant.now().minus(Duration.ofMinutes(10)));
-        bookingRepository.save(staleApproval);
+        bookingRepository.saveAndFlush(staleApproval);
 
         Booking stalePayment = createSampleBooking(BookingStatus.APPROVED);
         stalePayment.setPaymentDeadlineAt(Instant.now().minus(Duration.ofMinutes(10)));
-        bookingRepository.save(stalePayment);
+        bookingRepository.saveAndFlush(stalePayment);
+
+        entityManager.clear();
 
         com.islandride.booking.service.BookingExpirationScheduler scheduler = bookingExpirationScheduler != null
                 ? bookingExpirationScheduler

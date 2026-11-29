@@ -108,5 +108,9 @@ public class User extends SoftDeletableEntity {
     public void addRole(Role role) {
         this.roles.add(role);
     }
+
+    public String getFullName() {
+        return (firstName != null ? firstName : "") + (lastName != null && !lastName.isBlank() ? " " + lastName : "");
+    }
 }
 

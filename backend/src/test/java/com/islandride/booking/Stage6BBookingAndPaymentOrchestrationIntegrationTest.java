@@ -237,6 +237,10 @@ class Stage6BBookingAndPaymentOrchestrationIntegrationTest {
                         .setParameter("bid", b.getId()).executeUpdate();
                 entityManager.createQuery("DELETE FROM BookingStatusHistory bh WHERE bh.booking.id = :bid")
                         .setParameter("bid", b.getId()).executeUpdate();
+                entityManager.createNativeQuery("UPDATE partner_ledger_entries SET reversal_of_id = NULL WHERE booking_id = :bid")
+                        .setParameter("bid", b.getId()).executeUpdate();
+                entityManager.createNativeQuery("DELETE FROM partner_ledger_entries WHERE booking_id = :bid")
+                        .setParameter("bid", b.getId()).executeUpdate();
                 entityManager.createQuery("DELETE FROM Booking b WHERE b.id = :bid")
                         .setParameter("bid", b.getId()).executeUpdate();
             }
@@ -280,6 +284,14 @@ class Stage6BBookingAndPaymentOrchestrationIntegrationTest {
             entityManager.createQuery("DELETE FROM PartnerPolicy pp WHERE pp.business.id = :bid")
                     .setParameter("bid", fx.bizId()).executeUpdate();
             entityManager.createQuery("DELETE FROM PartnerOperatingHours poh WHERE poh.business.id = :bid")
+                    .setParameter("bid", fx.bizId()).executeUpdate();
+            entityManager.createNativeQuery("UPDATE partner_ledger_entries SET reversal_of_id = NULL WHERE business_id = :bid")
+                    .setParameter("bid", fx.bizId()).executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM partner_ledger_entries WHERE business_id = :bid")
+                    .setParameter("bid", fx.bizId()).executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM payout_requests WHERE business_id = :bid")
+                    .setParameter("bid", fx.bizId()).executeUpdate();
+            entityManager.createNativeQuery("DELETE FROM partner_bank_accounts WHERE business_id = :bid")
                     .setParameter("bid", fx.bizId()).executeUpdate();
             entityManager.createQuery("DELETE FROM Business b WHERE b.id = :bid")
                     .setParameter("bid", fx.bizId()).executeUpdate();

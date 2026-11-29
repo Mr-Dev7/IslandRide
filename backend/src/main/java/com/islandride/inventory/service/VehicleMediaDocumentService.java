@@ -5,8 +5,10 @@ import com.islandride.core.exception.BusinessRuleException;
 import com.islandride.core.exception.ResourceNotFoundException;
 import com.islandride.core.security.RateLimitService;
 import com.islandride.core.security.TenantSecurityService;
+import com.islandride.core.storage.AntivirusScanningService;
 import com.islandride.core.storage.MediaStorageService;
 import com.islandride.core.storage.MediaVisibility;
+import com.islandride.core.storage.ScanStatus;
 import com.islandride.core.storage.StoredMediaObject;
 import com.islandride.inventory.domain.DocumentVerificationStatus;
 import com.islandride.inventory.domain.Vehicle;
@@ -46,6 +48,7 @@ public class VehicleMediaDocumentService {
     private final VehicleDocumentRepository documentRepository;
     private final VehicleDocumentTypeService documentTypeService;
     private final MediaStorageService mediaStorageService;
+    private final AntivirusScanningService antivirusScanningService;
     private final TenantSecurityService tenantSecurityService;
     private final AuditLogService auditLogService;
     private final RateLimitService rateLimitService;
@@ -57,6 +60,7 @@ public class VehicleMediaDocumentService {
             VehicleDocumentRepository documentRepository,
             VehicleDocumentTypeService documentTypeService,
             MediaStorageService mediaStorageService,
+            AntivirusScanningService antivirusScanningService,
             TenantSecurityService tenantSecurityService,
             AuditLogService auditLogService,
             RateLimitService rateLimitService,
@@ -67,6 +71,7 @@ public class VehicleMediaDocumentService {
         this.documentRepository = documentRepository;
         this.documentTypeService = documentTypeService;
         this.mediaStorageService = mediaStorageService;
+        this.antivirusScanningService = antivirusScanningService;
         this.tenantSecurityService = tenantSecurityService;
         this.auditLogService = auditLogService;
         this.rateLimitService = rateLimitService;
@@ -99,11 +104,12 @@ public class VehicleMediaDocumentService {
         try {
             for (int i = 0; i < files.size(); i++) {
                 MultipartFile file = files.get(i);
-                StoredMediaObject stored = mediaStorageService.storeImage("vehicles/" + vehicle.getPublicId(), file);
+                StoredMediaObject stored = mediaStorageService.storeQuarantined("vehicles/" + vehicle.getPublicId(), file);
                 storedObjects.add(stored);
 
                 VehicleImage image = new VehicleImage();
                 image.setVehicle(vehicle);
+                image.setQuarantineKey(stored.storageKey());
                 image.setStorageKey(stored.storageKey());
                 image.setImageUrl("/api/v1/media/vehicle-images/" + image.getPublicId());
                 image.setOriginalFilename(stored.originalFilename());
@@ -111,13 +117,17 @@ public class VehicleMediaDocumentService {
                 image.setFileSizeBytes(stored.fileSizeBytes());
                 image.setPrimary(!hasPrimary && i == 0);
                 image.setDisplayOrder(nextOrder + i);
+                image.setScanStatus(ScanStatus.PENDING);
                 image.setUploadedBy(actorUserId);
                 created.add(image);
             }
-            imageRepository.saveAll(created);
+            List<VehicleImage> saved = imageRepository.saveAll(created);
+            for (VehicleImage img : saved) {
+                antivirusScanningService.scanVehicleImage(img.getPublicId());
+            }
         } catch (RuntimeException ex) {
             for (StoredMediaObject stored : storedObjects) {
-                mediaStorageService.deleteQuietly(MediaVisibility.PUBLIC, stored.storageKey());
+                mediaStorageService.deleteQuietly(MediaVisibility.QUARANTINE, stored.storageKey());
             }
             throw ex;
         }
@@ -229,6 +239,7 @@ public class VehicleMediaDocumentService {
 
         boolean wasPrimary = target.isPrimary();
         String storageKey = target.getStorageKey();
+        String quarantineKey = target.getQuarantineKey();
         imageRepository.delete(target);
 
         if (wasPrimary) {
@@ -239,7 +250,12 @@ public class VehicleMediaDocumentService {
             }
         }
 
-        mediaStorageService.deleteQuietly(MediaVisibility.PUBLIC, storageKey);
+        if (storageKey != null && !storageKey.isBlank()) {
+            mediaStorageService.deleteQuietly(MediaVisibility.PUBLIC, storageKey);
+        }
+        if (quarantineKey != null && !quarantineKey.isBlank()) {
+            mediaStorageService.deleteQuietly(MediaVisibility.QUARANTINE, quarantineKey);
+        }
         auditLogService.record(
                 tenantSecurityService.getCurrentUserIdOrNull(),
                 "DELETE_VEHICLE_IMAGE",
@@ -261,6 +277,9 @@ public class VehicleMediaDocumentService {
                 || vehicle.getBusiness().getVerificationStatus() != VerificationStatus.APPROVED) {
             throw new ResourceNotFoundException("Image not found: " + imagePublicId);
         }
+        if (image.getScanStatus() != ScanStatus.CLEAN) {
+            throw new ResourceNotFoundException("Image not found or security scan pending: " + imagePublicId);
+        }
         byte[] bytes = mediaStorageService.loadBytes(MediaVisibility.PUBLIC, image.getStorageKey());
         return new MediaContentResponse(bytes, image.getContentType(), image.getOriginalFilename());
     }
@@ -275,6 +294,9 @@ public class VehicleMediaDocumentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Image not found: " + imagePublicId));
         if (!image.getVehicle().getId().equals(vehicle.getId())) {
             throw new ResourceNotFoundException("Image does not belong to vehicle: " + vehiclePublicId);
+        }
+        if (image.getScanStatus() != ScanStatus.CLEAN) {
+            throw new BusinessRuleException("Image cannot be viewed until security scan completes cleanly (current scan status: " + image.getScanStatus() + ")");
         }
         byte[] bytes = mediaStorageService.loadBytes(MediaVisibility.PUBLIC, image.getStorageKey());
         return new MediaContentResponse(bytes, image.getContentType(), image.getOriginalFilename());
@@ -307,7 +329,7 @@ public class VehicleMediaDocumentService {
             throw new BusinessRuleException("Document issue date cannot be after expiry date.");
         }
 
-        StoredMediaObject stored = mediaStorageService.storeDocument("vehicle-docs/" + vehicle.getPublicId(), file);
+        StoredMediaObject stored = mediaStorageService.storeQuarantined("vehicle-docs/" + vehicle.getPublicId(), file);
         Long actorUserId = tenantSecurityService.getCurrentUserIdOrNull();
 
         VehicleDocument saved;
@@ -317,6 +339,7 @@ public class VehicleMediaDocumentService {
             doc.setDocumentTypeEntity(docType);
             doc.setDocumentType(docType.getCode());
             doc.setDocumentNumber(normalizeBlank(documentNumber));
+            doc.setQuarantineKey(stored.storageKey());
             doc.setStorageKey(stored.storageKey());
             doc.setDocumentUrl("/api/v1/partners/vehicles/" + vehicle.getPublicId() + "/documents/" + doc.getPublicId() + "/download");
             doc.setOriginalFilename(stored.originalFilename());
@@ -327,11 +350,14 @@ public class VehicleMediaDocumentService {
             boolean alreadyExpired = expiryDate != null && expiryDate.isBefore(LocalDate.now());
             doc.setVerificationStatus(alreadyExpired ? DocumentVerificationStatus.EXPIRED : DocumentVerificationStatus.PENDING);
             doc.setVerified(false);
+            doc.setScanStatus(ScanStatus.PENDING);
             doc.setUploadedBy(actorUserId);
 
             saved = documentRepository.save(doc);
+            antivirusScanningService.scanVehicleDocument(saved.getPublicId());
+            saved = documentRepository.findById(saved.getId()).orElse(saved);
         } catch (RuntimeException ex) {
-            mediaStorageService.deleteQuietly(MediaVisibility.PRIVATE, stored.storageKey());
+            mediaStorageService.deleteQuietly(MediaVisibility.QUARANTINE, stored.storageKey());
             throw ex;
         }
 
@@ -361,6 +387,9 @@ public class VehicleMediaDocumentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Vehicle document not found: " + documentPublicId));
         if (!doc.getVehicle().getId().equals(vehicle.getId())) {
             throw new ResourceNotFoundException("Document does not belong to vehicle: " + vehiclePublicId);
+        }
+        if (doc.getScanStatus() != ScanStatus.CLEAN) {
+            throw new BusinessRuleException("Document cannot be downloaded until security scan completes cleanly (current scan status: " + doc.getScanStatus() + ")");
         }
 
         byte[] bytes = mediaStorageService.loadBytes(MediaVisibility.PRIVATE, doc.getStorageKey());
@@ -402,7 +431,10 @@ public class VehicleMediaDocumentService {
                 img.getFileSizeBytes(),
                 img.isPrimary(),
                 img.getDisplayOrder(),
-                img.getCreatedAt()
+                img.getCreatedAt(),
+                img.getScanStatus() != null ? img.getScanStatus().name() : ScanStatus.CLEAN.name(),
+                img.getScanResult(),
+                img.getScannedAt()
         );
     }
 
@@ -444,7 +476,10 @@ public class VehicleMediaDocumentService {
                 effectiveStatus.name(),
                 doc.getRejectionReason(),
                 doc.getVerifiedAt(),
-                doc.getCreatedAt()
+                doc.getCreatedAt(),
+                doc.getScanStatus() != null ? doc.getScanStatus().name() : ScanStatus.CLEAN.name(),
+                doc.getScanResult(),
+                doc.getScannedAt()
         );
     }
 
